@@ -9,13 +9,13 @@ import { createRunFolder, saveAttempt } from "../core/workspace.ts";
 import { formatGrade, gradeExitCode } from "./grade.ts";
 
 export interface RunOptions {
-  provider: string;
-  harness: string;
+  provider?: string;
+  harness?: string;
   model?: string;
   effort?: string;
   prompt?: string;
   promptFile?: string;
-  maxCost: number;
+  maxCost?: number;
   timeout: number;
   grade: boolean;
 }
@@ -48,11 +48,14 @@ async function readPrompt({ prompt, promptFile }: RunOptions): Promise<string> {
   return ask("Prompt: ");
 }
 
-async function readModel({ model }: RunOptions): Promise<string> {
+async function readModel({ model }: RunOptions, provider: string): Promise<string> {
   if (model !== undefined) return model;
   if (!process.stdin.isTTY) throw new ArenaError("Choose a model with --model");
-  return ask("Model (haiku, sonnet, opus, fable, or a full model name): ");
+  return ask(`Model (${provider === "anthropic" ? "haiku, sonnet, opus, fable, or a full model name" : "full model name, such as gpt-6-luna"}): `);
 }
+
+/** Dollars. Applies when the harness can enforce it and the user set no other. */
+const DEFAULT_MAX_COST = 1;
 
 /** The agent controls this file, so anything but a regular file, such as a symlink, is not read. */
 function readSolution(path: string): string | null {
@@ -86,8 +89,11 @@ export function formatAttempt({ run, provider, harness, requestedModel, effort, 
 
 /** Runs and grades one one-shot attempt. Returns the exit code. */
 export async function run(challenge: Challenge, grader: Grader, options: RunOptions): Promise<number> {
-  const harness = selectHarness(options.harness, options.provider);
-  const model = await readModel(options);
+  const { harness, provider } = selectHarness(options.harness, options.provider);
+  if (options.maxCost !== undefined && !harness.limitsCost) {
+    throw new ArenaError(`Harness "${harness.id}" cannot stop at a cost, so --max-cost would have no effect. Use --timeout instead.`);
+  }
+  const model = await readModel(options, provider);
   const prompt = await readPrompt(options);
   if (!prompt.trim()) throw new ArenaError("The prompt is empty");
 
@@ -96,7 +102,7 @@ export async function run(challenge: Challenge, grader: Grader, options: RunOpti
 
   const { runDir, workspaceDir } = createRunFolder(challenge);
   const createdAt = new Date().toISOString();
-  console.error(`Running ${challenge.id} with ${model}...`);
+  console.error(`Running ${challenge.id} with ${model}${harness.limitsCost ? "" : ` (no cost limit: ${harness.id} has none)`}...`);
   let result: HarnessResult;
   try {
     result = await harness.run({
@@ -106,7 +112,7 @@ export async function run(challenge: Challenge, grader: Grader, options: RunOpti
       model,
       effort: options.effort,
       timeoutMs: options.timeout * 60_000,
-      maxCostUsd: options.maxCost,
+      maxCostUsd: harness.limitsCost ? (options.maxCost ?? DEFAULT_MAX_COST) : undefined,
     });
   } catch (error) {
     rmSync(runDir, { recursive: true, force: true });
@@ -121,7 +127,7 @@ export async function run(challenge: Challenge, grader: Grader, options: RunOpti
     challengeId: challenge.id,
     challengeVersion: challenge.version,
     mode: "one-shot",
-    provider: options.provider,
+    provider,
     harness: harness.id,
     requestedModel: model,
     effort: options.effort ?? null,

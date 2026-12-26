@@ -3,7 +3,7 @@ import { chmodSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { formatAttempt } from "../src/commands/run.ts";
+import { formatAttempt, run } from "../src/commands/run.ts";
 import { loadChallenge } from "../src/core/challenges.ts";
 import type { Attempt, HarnessRequest } from "../src/core/contracts.ts";
 import { createRunFolder, saveAttempt } from "../src/core/workspace.ts";
@@ -161,8 +161,22 @@ test("refuses to start without the protections it needs", async (t) => {
   await assert.rejects(ok.harness.run({ ...ok.request, model: "--bare" }), /Invalid model/);
 });
 
-test("accepts only a harness and provider that work together", () => {
-  assert.equal(selectHarness("claude-code", "anthropic").id, "claude-code");
-  assert.throws(() => selectHarness("other", "anthropic"), /Unknown harness "other"\. Available: claude-code/);
-  assert.throws(() => selectHarness("claude-code", "openai"), /does not support provider "openai"\. Available: anthropic/);
+test("accepts only a harness and provider that work together, and fills in the one left out", () => {
+  const select = (harness?: string, provider?: string) => {
+    const chosen = selectHarness(harness, provider);
+    return [chosen.harness.id, chosen.provider];
+  };
+  assert.deepEqual(select(), ["claude-code", "anthropic"]);
+  assert.deepEqual(select("codex"), ["codex", "openai"]);
+  assert.deepEqual(select(undefined, "openai"), ["codex", "openai"]);
+  assert.deepEqual(select("claude-code", "anthropic"), ["claude-code", "anthropic"]);
+  assert.throws(() => select("other"), /Unknown harness "other"\. Available: claude-code, codex/);
+  assert.throws(() => select(undefined, "other"), /Unknown provider "other"\. Available: anthropic, openai/);
+  assert.throws(() => select("claude-code", "openai"), /does not support provider "openai"\. Available: anthropic/);
+});
+
+test("refuses a cost limit the harness cannot enforce", async () => {
+  const grader = { prepare: () => assert.fail("must not get this far"), grade: () => assert.fail("must not get this far") };
+  const options = { harness: "codex", model: "gpt-6-luna", prompt: "p", maxCost: 1, timeout: 1, grade: true };
+  await assert.rejects(run(loadChallenge(ROOT, "latest-render"), grader, options), /--max-cost would have no effect/);
 });

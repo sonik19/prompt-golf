@@ -4,6 +4,7 @@ import { get } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
+import { listChallenges } from "../src/core/challenges.ts";
 import type { Attempt } from "../src/core/contracts.ts";
 import { saveAttempt } from "../src/core/workspace.ts";
 import { startServer } from "../src/ui/server.ts";
@@ -39,7 +40,7 @@ after(() => {
 
 test("serves tasks and saved runs, newest first, and counts unreadable ones", async () => {
   const data: any = await (await fetch(`${url}/api/data`)).json();
-  assert.deepEqual(data.challenges.map((c: any) => c.id), ["latest-render", "discount-engine", "plan-under-pressure"]);
+  assert.deepEqual(data.challenges.map((c: any) => c.id), listChallenges(ROOT).map((c) => c.id));
   assert.match(data.challenges[0].task, /latest_jobs/);
   assert.deepEqual(data.attempts.map((a: any) => a.id), ["new-1", "old-1"]);
   assert.equal(data.attempts[0].prompt, "<b>my prompt</b>");

@@ -1,6 +1,6 @@
 # Arena · Starter challenge pack v1
 
-Three original, deterministic Python challenges for the first livestream. No answers are bundled.
+Thirteen deterministic Python challenges: three originals for the first livestream, and ten adapted from [Exercism](https://github.com/exercism/python) (MIT, see [the notices](THIRD_PARTY_NOTICES.md)). No answers are bundled, but the Exercism tests and solutions are public, so a model may have seen them. Prefer the originals for ranked contests.
 
 Each `challenges/<id>/` contains the public task specification, metadata and a starter solution.py. Copy only that folder into a new agent workspace. Keep `grader/<id>/` outside that workspace; these tests are private to the host during the stream (not truly hidden from a person who downloaded this archive). Do not reveal test files to the agent or mount them into the agent's container. The long-term public competition needs independent server verification.
 
@@ -20,11 +20,16 @@ One test case = one point. Score = passed / total. Rank by score, then total est
 * The discount engine — Medium, 12 cases.
 * Plan under pressure — Hard, 12 cases.
 
+Adapted from Exercism:
+
+* Medium: Bowling score (31 cases), Connect the sides (12), Domino chain (13), Best poker hand (37), IOU ledger API (9), Two buckets (11).
+* Hard: Bookshop bundles (20), Tiny Forth (54), Reactive cells (14), Go game parser (23).
+
 Use two different prompts with identical model/settings first to demonstrate prompt skill, or hold the prompt constant and compare models to demonstrate model efficiency.
 
 ## CLI
 
-Requires Node 22.18+ and a signed-in Claude Code 2.1.341+ and Docker, on macOS, Linux or WSL2. See [the architecture and plan](docs/architecture.md) for how it works.
+Requires Node 22.18+, Docker, and at least one signed-in agent tool: Claude Code 2.1.341+ or Codex CLI 0.179.0+. Runs on macOS, Linux or WSL2; the Codex sandbox has been tested on macOS only. See [the architecture and plan](docs/architecture.md) for how it works.
 
 ```bash
 npm install
@@ -32,19 +37,27 @@ npm run arena -- doctor
 npm run arena -- list
 npm run arena -- show latest-render
 npm run arena -- run latest-render --model haiku --prompt "Read task.md and implement solution.py."
+npm run arena -- run latest-render --harness codex --model gpt-6-luna --prompt "Read task.md and implement solution.py."
 npm run arena -- grade latest-render path/to/solution.py
 npm run arena -- ui
 ```
 
-Leave out `--model` or `--prompt` to be asked for them, or use `--prompt-file`. `--provider` is the service behind the model and `--harness` the agent tool that runs it; for now the only choices are the defaults, `anthropic` and `claude-code`. Set the reasoning effort with `--effort low|medium|high|xhigh|max`; it is saved with the run. The prompt is sent exactly as written, so it has to point the model at `task.md`.
+Leave out `--model` or `--prompt` to be asked for them, or use `--prompt-file`. `--provider` is the service behind the model and `--harness` the agent tool that runs it; the choices are `anthropic` with `claude-code` (the default) and `openai` with `codex`. Give either one and the other follows. Set the reasoning effort with `--effort low|medium|high|xhigh|max`; it is saved with the run. The prompt is sent exactly as written, so it has to point the model at `task.md`.
 
-Each run is one fresh Claude Code session in a new folder under `~/.arena/runs/`:
+Each run is one fresh agent session in a new folder under `~/.arena/runs/`:
 
 - `workspace/` is all the agent sees, and starts with only `task.md` and `solution.py`.
-- `run.json` holds your prompt, the solution, the test results and the metrics: actual model, tokens, estimated cost, elapsed time, user prompts and agent turns. `null` means Claude Code did not report a value.
-- `raw-result.json` is Claude Code's own output, unmodified.
+- `run.json` holds your prompt, the solution, the test results and the metrics: actual model, tokens, estimated cost, elapsed time, user prompts and agent turns. `null` means the harness did not report a value.
+- `raw-result.json` is the harness's own output, unmodified. For Codex it holds one JSON event per line.
 
-The cost is an estimate of what the tokens would cost at API prices. It is not a charge to your subscription. Runs use your existing Claude Code login and count against your plan or API account. By default a run stops at an estimated $1 or 10 minutes (`--max-cost`, `--timeout`); spend can slightly pass the cap.
+The cost is an estimate of what the tokens would cost at API prices. It is not a charge to your subscription. Runs use your existing Claude Code or Codex login and count against your plan or API account. By default a run stops after 10 minutes (`--timeout`), and with Claude Code also at an estimated $1 (`--max-cost`); spend can slightly pass the cap.
+
+Codex differs in a few ways:
+
+- It has no cost limit, so `--max-cost` is refused and only `--timeout` stops a run.
+- It reports tokens but no cost, so AI Arena estimates the cost from [OpenAI's API prices](https://developers.openai.com/api/docs/pricing) as listed in `src/harnesses/openai-prices.ts`. Other models show no cost.
+- It does not report the model it actually used or its agent turns, and a run stopped by the time limit reports no tokens or cost.
+- It adds a personal `AGENTS.md` in your Codex folder to every prompt. AI Arena refuses to run while there is one, because it would affect your results.
 
 `arena ui` serves a local, read-only site at http://127.0.0.1:4321 with the challenges, your saved runs, a comparison of models and effort levels, a leaderboard and your profile. Your results are real; the other players and the challenges tagged "Demo" are invented, and the **Demo data** switch hides them. Only your computer can reach it. Use `--port` to change the port.
 

@@ -20,7 +20,11 @@ function packWith(t: TestContext, changes: Record<string, unknown>): string {
 test("loads the bundled pack, easiest first", () => {
   assert.deepEqual(
     listChallenges(ROOT).map((c) => [c.id, c.testCount]),
-    [["latest-render", 8], ["discount-engine", 12], ["plan-under-pressure", 12]],
+    [
+      ["latest-render", 8],
+      ["bowling", 31], ["connect", 12], ["discount-engine", 12], ["dominoes", 13], ["poker", 37], ["rest-api", 9], ["two-bucket", 11],
+      ["book-store", 20], ["forth", 54], ["plan-under-pressure", 12], ["react", 14], ["sgf-parsing", 23],
+    ],
   );
 });
 

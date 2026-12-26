@@ -3,10 +3,15 @@ import { acceptance, players, upcomingChallenges } from "./mock.js";
 
 const main = document.querySelector("#main");
 const demoSwitch = document.querySelector("#demo");
-const PROVIDERS = { anthropic: "Anthropic" };
-const HARNESSES = { "claude-code": "Claude Code" };
+const PROVIDERS = { anthropic: "Anthropic", openai: "OpenAI" };
+const HARNESSES = { "claude-code": "Claude Code", codex: "Codex" };
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
-const MODELS = ["claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6", "claude-fable-5-2"];
+/** What each provider offers in the prompt form. `arena run` accepts other models too. */
+const CHOICES = {
+  anthropic: { harnesses: ["claude-code"], models: ["claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6", "claude-fable-5-2"] },
+  openai: { harnesses: ["codex"], models: ["gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-sol", "gpt-6.3-astra"] },
+};
+const MODELS = Object.values(CHOICES).flatMap(({ models }) => models);
 
 let data;
 let showDemo = localStorage.getItem("demo") !== "off";
@@ -111,8 +116,11 @@ const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
 const sum = (values) => values.reduce((total, value) => total + value, 0);
 const date = (iso) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 const shortDate = (iso) => new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-/** "claude-haiku-5-5" becomes "Haiku 5.5". Anything else is shown as it is. */
-const modelName = (id) => id.replace(/^claude-([a-z]+)-(\d+)-(\d+)$/, (_, name, major, minor) => `${name[0].toUpperCase()}${name.slice(1)} ${major}.${minor}`);
+const capital = (word) => `${word[0].toUpperCase()}${word.slice(1)}`;
+/** "claude-haiku-5-5" becomes "Haiku 5.5" and "gpt-6-luna" becomes "GPT-6 Luna". Anything else is shown as it is. */
+const modelName = (id) => id
+  .replace(/^claude-([a-z]+)-(\d+)-(\d+)$/, (_, name, major, minor) => `${capital(name)} ${major}.${minor}`)
+  .replace(/^gpt-([\d.]+)-([a-z]+)$/, (_, version, name) => `GPT-${version} ${capital(name)}`);
 const providerName = (id) => PROVIDERS[id] ?? id;
 const harnessName = (id) => HARNESSES[id] ?? id;
 const modelOf = ({ run, requestedModel }) => (run.models.length ? run.models.map(modelName).join(", ") : `${modelName(requestedModel)} (requested)`);
@@ -299,13 +307,19 @@ function composer(challenge) {
   const command = () => `npm run arena -- run ${challenge.id} --provider ${draft.provider} --harness ${draft.harness} --model ${draft.model} --effort ${draft.effort} --prompt ${quote(draft.prompt)}`;
   const preview = el("pre", { class: "wrap" }, command());
   const update = (key) => (value) => { draft[key] = value; preview.textContent = command(); };
+  const { harnesses, models } = CHOICES[draft.provider];
+  const changeProvider = (provider) => {
+    Object.assign(draft, { provider, harness: CHOICES[provider].harnesses[0], model: CHOICES[provider].models[0] });
+    render();
+    document.querySelector('.composer [aria-label="Provider"]')?.focus();
+  };
   const latest = attemptsFor(challenge.id)[0];
   return el("div", { class: "pane" }, el("div", { class: "tabs" }, el("h2", {}, "Your prompt")), el("div", { class: "body stack" },
     el("div", { class: "composer" },
       el("div", { class: "pair" },
-        el("label", {}, "Provider", select("Provider", draft.provider, Object.entries(PROVIDERS), update("provider"))),
-        el("label", {}, "Harness", select("Harness", draft.harness, Object.entries(HARNESSES), update("harness"))),
-        el("label", {}, "Model", select("Model", draft.model, MODELS.map((m) => [m, modelName(m)]), update("model"))),
+        el("label", {}, "Provider", select("Provider", draft.provider, Object.keys(CHOICES).map((p) => [p, providerName(p)]), changeProvider)),
+        el("label", {}, "Harness", select("Harness", draft.harness, harnesses.map((h) => [h, harnessName(h)]), update("harness"))),
+        el("label", {}, "Model", select("Model", draft.model, models.map((m) => [m, modelName(m)]), update("model"))),
         el("label", {}, "Effort", select("Effort", draft.effort, EFFORTS.map((e) => [e, e]), update("effort")))),
       el("label", {}, "Prompt", el("textarea", { spellcheck: "false", value: draft.prompt, oninput: (event) => update("prompt")(event.target.value) })),
       el("p", { class: "muted small" }, "The model gets your exact words, plus task.md and solution.py. Mention task.md so it knows where to look.")),

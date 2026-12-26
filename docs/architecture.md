@@ -7,7 +7,7 @@ AI Arena finds the cheapest model and prompt that solves a challenge. The MVP ru
 ```
 challenge + prompt + model
   -> workspace   fresh folder in ~/.arena/runs/<run>/, holding only the task and starter file
-  -> Harness     Claude Code edits solution.py
+  -> Harness     Claude Code or Codex edits solution.py
   -> freeze      copy out solution.py only
   -> Grader      pytest in a locked-down container
   -> ResultStore one SQLite row
@@ -24,6 +24,9 @@ challenge + prompt + model
 | `src/core/contracts.ts` | `Harness`, `Grader`, `ResultStore` | done |
 | `src/core/workspace.ts` | Fresh run folder, saving `run.json` and the raw result | done |
 | `src/harnesses/claude-code.ts` | Isolated Claude Code session, JSON result | done |
+| `src/harnesses/codex.ts` | Isolated Codex session, JSON Lines result | done |
+| `src/harnesses/openai-prices.ts` | API prices for estimating the cost of Codex runs | done |
+| `src/harnesses/process.ts` | Starting, limiting and stopping an agent tool | done |
 | `src/harnesses/index.ts` | Checks that a harness and provider work together | done |
 | `src/commands/run.ts` | One-shot attempt, then grading | done |
 | `src/graders/docker.ts` | Runs the grading container, interprets its report | done |
@@ -38,11 +41,11 @@ challenge + prompt + model
 only runtime dependency is `commander`. `node:sqlite` is still marked experimental in Node 22; `ResultStore` keeps it
 replaceable.
 
-**Provider and harness.** The *provider* is the service behind the model (`anthropic`). The *harness* is the agent tool
-that runs it (`claude-code`). They are separate because one harness can support several providers, and both affect
+**Provider and harness.** The *provider* is the service behind the model (`anthropic`, `openai`). The *harness* is the
+agent tool that runs it (`claude-code`, `codex`). They are separate because one harness can support several providers, and both affect
 results. An unsupported combination is refused before anything runs.
 
-**Isolating the agent.** The agent gets Read, Edit, Write and Bash, held in by two separate layers, because Claude
+**Isolating Claude Code.** The agent gets Read, Edit, Write and Bash, held in by two separate layers, because Claude
 Code's sandbox covers only shell commands:
 
 - *File tools*: `--restricted` confines them to the workspace and ignores personal settings.
@@ -54,11 +57,22 @@ Nothing can approve an exception, because permission prompts are denied. MCP ser
 allowlist of environment variables is passed on, and login variables are hidden from shell commands. AI Arena never
 reads, asks for or stores credentials; Claude Code uses its own login.
 
-**Failing safely.** A run is refused if Claude Code is missing or too old, or if the workspace path contains glob
+**Isolating Codex.** Codex applies one permission profile to both commands and its file editor. It allows system tools,
+the workspace and a private temp folder, and nothing else: no home folder, shared temp folder, other runs or network.
+The grader folder is also denied explicitly. Personal settings, rules, skills, plugins, MCP servers, web search and
+subagents are off. Permission profiles are a beta feature, so three things guard against surprises: a minimum version,
+`--strict-config`, which rejects unknown settings, and a check before each run, without a model, that the sandbox
+really hides a test file and the grader. Codex starts its file editor from the path it was launched with, so AI Arena
+launches the real file rather than a link in the home folder, which the sandbox could not read.
+
+Codex always adds a global `AGENTS.md` to the prompt, and no setting stops it. AI Arena refuses to run while one exists
+rather than touch the user's files or copy their login elsewhere.
+
+**Failing safely.** A run is refused if the harness is missing or too old. For Claude Code, it is also refused if the workspace path contains glob
 characters, which would lift the read block. `failIfUnavailable` makes Claude Code exit, or refuse each command, when
 the sandbox cannot start. Settings managed by an organization take priority over these.
 
-**Limit of the sandbox.** Anthropic documents it as protection against mistakes, not a security boundary. It suits a
+**Limit of the sandbox.** Anthropic documents its sandbox as protection against mistakes, not a security boundary. It suits a
 local MVP. Untrusted challenges or a public competition need the agent in a container or VM.
 
 **Metrics.** *User prompts* are counted by AI Arena and are always 1 in one-shot mode. *Agent turns* are Claude Code's
@@ -68,6 +82,11 @@ simpler `usage` field leaves some requests out. Elapsed time is wall-clock time 
 A missing metric is `null` and shown as "not reported", never as 0. That includes a failed run whose usage is all
 zeros, which Claude Code can produce after a crash, and a cost for a model it has no price for. At the time limit the
 agent is interrupted rather than killed, because Claude Code then still reports its metrics.
+
+Codex reports only tokens. It counts cached tokens as input, so they are subtracted to give "input" one meaning
+everywhere. The cost is worked out from a dated copy of OpenAI's prices, and each request is kept within the 272,000
+tokens those prices cover. The actual model and agent turns are not reported, and nor is anything when a run is
+interrupted. Codex cannot stop at a cost, so an explicit `--max-cost` is refused rather than ignored.
 
 **Isolated grading.** Each grading uses a new container with no network, a non-root user, no capabilities, a
 read-only filesystem, one CPU, 512 MB of memory and 64 processes. The tests get 10 seconds in total. The container

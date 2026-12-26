@@ -10,6 +10,7 @@ export interface HarnessRequest {
   model: string;
   effort?: string;
   timeoutMs: number;
+  /** Only given to a harness that has `limitsCost`. */
   maxCostUsd?: number;
 }
 
@@ -46,6 +47,8 @@ export interface Harness {
   readonly id: string;
   /** Services whose models it can run, such as "anthropic". */
   readonly providers: readonly string[];
+  /** Whether it can stop at `maxCostUsd`. */
+  readonly limitsCost: boolean;
   run(request: HarnessRequest): Promise<HarnessResult>;
 }
 

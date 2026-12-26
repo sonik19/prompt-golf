@@ -75,7 +75,7 @@ tbody tr.me { background: var(--accent-soft); }
 tbody tr.locked { color: var(--muted); }
 td.title { font-weight: 550; }
 td.title a { color: inherit; }
-td.prompt { max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
+td.prompt { max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
 .num { text-align: right; }
 .player { display: inline-flex; align-items: center; gap: 10px; }
 .tag { padding: 1px 7px; border: 1px solid var(--line); border-radius: 5px; color: var(--muted); font-size: 12px; font-weight: 400; }
