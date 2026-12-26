@@ -28,6 +28,7 @@ challenge + prompt + model
 | `src/graders/docker.ts` | Runs the grading container, interprets its report | done |
 | `src/commands/grade.ts` | Grade an existing file, print results | done |
 | `grader-image/` | Pinned Python and pytest image, and the in-container runner | done |
+| `src/ui/server.ts`, `ui/` | Local, read-only results page | done |
 | `src/stores/sqlite.ts` | Results | later |
 
 ## Decisions
@@ -82,6 +83,11 @@ the tests, so a future interactive mode must not pass them back to the agent.
 
 **Known limit.** The solution runs in the same Python process as pytest, so malicious code could fake its score or
 read the tests. That is acceptable for local use. An online leaderboard would need a separate scoring process.
+
+**Results page.** `arena ui` serves three static files and reads the saved runs on each load, with no framework or build
+step. It listens on 127.0.0.1 only and refuses other host names. Prompts and solutions are untrusted, so the page adds
+them as plain text and its security policy blocks anything but its own files. It is a local viewer, not the future
+leaderboard.
 
 **Scoring.** One test is one point, out of the challenge's `test_count`. The denominator never comes from pytest,
 which collects nothing when a solution fails to import. Rank by score, then cost, then time. Cost is an

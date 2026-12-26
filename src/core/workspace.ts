@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Challenge } from "./challenges.ts";
@@ -31,4 +31,33 @@ export function saveAttempt(runDir: string, attempt: Attempt): void {
   const { rawOutput, ...run } = attempt.run;
   writeFileSync(join(runDir, "run.json"), `${JSON.stringify({ ...attempt, run }, null, 2)}\n`);
   if (rawOutput) writeFileSync(join(runDir, "raw-result.json"), rawOutput);
+}
+
+/** An attempt as stored in `run.json`, which leaves the raw output to its own file. */
+export type SavedAttempt = Omit<Attempt, "run"> & { run: Omit<Attempt["run"], "rawOutput">; hasRawResult: boolean };
+
+/** Reads every saved run, newest first. Folders without a readable `run.json`, such as a run in progress, are counted. */
+export function listAttempts(runsDir = RUNS_DIR): { attempts: SavedAttempt[]; unreadable: number } {
+  const attempts: SavedAttempt[] = [];
+  let unreadable = 0;
+  if (!existsSync(runsDir)) return { attempts, unreadable };
+  for (const entry of readdirSync(runsDir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const runDir = join(runsDir, entry.name);
+    try {
+      const saved = JSON.parse(readFileSync(join(runDir, "run.json"), "utf8"));
+      if (saved.id !== entry.name || !saved.run?.tokens || typeof saved.createdAt !== "string") throw new Error("not a run");
+      attempts.push({ ...saved, hasRawResult: existsSync(join(runDir, "raw-result.json")) });
+    } catch {
+      unreadable++;
+    }
+  }
+  attempts.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return { attempts, unreadable };
+}
+
+/** The provider's untouched output, or null if there is none. */
+export function readRawResult(id: string, runsDir = RUNS_DIR): string | null {
+  const file = join(runsDir, id, "raw-result.json");
+  return /^[A-Za-z0-9-]+$/.test(id) && existsSync(file) ? readFileSync(file, "utf8") : null;
 }

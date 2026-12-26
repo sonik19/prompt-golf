@@ -6,6 +6,7 @@ import { grade } from "./commands/grade.ts";
 import { run, type RunOptions } from "./commands/run.ts";
 import { listChallenges, loadChallenge, readTask } from "./core/challenges.ts";
 import { ArenaError, InfrastructureError } from "./core/errors.ts";
+import { startServer } from "./ui/server.ts";
 import { DockerGrader } from "./graders/docker.ts";
 import { ClaudeCodeProvider } from "./providers/claude-code.ts";
 
@@ -39,6 +40,12 @@ const positive = (value: string): number => {
   return number;
 };
 
+const portNumber = (value: string): number => {
+  const port = Number(value);
+  if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new InvalidArgumentError("Must be a whole number from 1 to 65535.");
+  return port;
+};
+
 program
   .command("run")
   .description("run one one-shot attempt in a fresh, sandboxed workspace, then grade it")
@@ -63,6 +70,15 @@ program
   .addHelpText("after", "\nExit codes: 0 all tests passed, 1 some did not, 2 grading itself failed.")
   .action(async (id: string, file: string) => {
     process.exitCode = await grade(loadChallenge(root(), id), new DockerGrader(), file);
+  });
+
+program
+  .command("ui")
+  .description("browse tasks and saved results in your browser")
+  .option("--port <number>", "local port", portNumber, 4321)
+  .action(async ({ port }: { port: number }) => {
+    const { url } = await startServer(root(), port);
+    console.log(`AI Arena is running at ${url}\nOnly this computer can open it. Press Ctrl-C to stop.`);
   });
 
 program
