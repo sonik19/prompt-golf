@@ -84,10 +84,11 @@ the tests, so a future interactive mode must not pass them back to the agent.
 **Known limit.** The solution runs in the same Python process as pytest, so malicious code could fake its score or
 read the tests. That is acceptable for local use. An online leaderboard would need a separate scoring process.
 
-**Results page.** `arena ui` serves three static files and reads the saved runs on each load, with no framework or build
+**Results page.** `arena ui` serves a few static files and reads the saved runs on each load, with no framework or build
 step. It listens on 127.0.0.1 only and refuses other host names. Prompts and solutions are untrusted, so the page adds
 them as plain text and its security policy blocks anything but its own files. It is a local viewer, not the future
-leaderboard.
+online leaderboard: `ui/mock.js` holds invented players and challenges that preview one, always labelled as demo data.
+The page starts no runs. It builds the command to paste into a terminal.
 
 **Scoring.** One test is one point, out of the challenge's `test_count`. The denominator never comes from pytest,
 which collects nothing when a solution fails to import. Rank by score, then cost, then time. Cost is an

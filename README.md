@@ -46,6 +46,6 @@ Each run is one fresh Claude Code session in a new folder under `~/.arena/runs/`
 
 The cost is an estimate of what the tokens would cost at API prices. It is not a charge to your subscription. Runs use your existing Claude Code login and count against your plan or API account. By default a run stops at an estimated $1 or 10 minutes (`--max-cost`, `--timeout`); spend can slightly pass the cap.
 
-`arena ui` serves a local, read-only page at http://127.0.0.1:4321 with every task and saved run, including the prompt, solution and all metrics. Only your computer can reach it. Use `--port` to change the port.
+`arena ui` serves a local, read-only site at http://127.0.0.1:4321 with the challenges, your saved runs, a comparison of models and effort levels, a leaderboard and your profile. Your results are real; the other players and the challenges tagged "Demo" are invented, and the **Demo data** switch hides them. Only your computer can reach it. Use `--port` to change the port.
 
 Solutions are graded in a locked-down container with no network access. The first run builds its image, which needs the internet. `run` and `grade` exit with 0 if every test passed, 1 if not, and 2 if grading itself failed, in which case there is no score. Use `run --no-grade` to skip grading.

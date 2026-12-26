@@ -10,11 +10,13 @@
   <body>
     <header>
       <a class="brand" href="#/">AI Arena</a>
-      <button id="refresh" type="button">Refresh</button>
+      <nav id="nav" aria-label="Main"></nav>
+      <div class="tools">
+        <button id="demo" type="button" role="switch">Demo data</button>
+        <button id="refresh" type="button">Refresh</button>
+        <a class="avatar you" href="#/profile" aria-label="Your profile">Y</a>
+      </div>
     </header>
-    <div class="layout">
-      <nav id="tasks" aria-label="Tasks"></nav>
-      <main id="main" tabindex="-1"><p class="muted">Loading…</p></main>
-    </div>
+    <main id="main" tabindex="-1"><p class="muted">Loading…</p></main>
   </body>
 </html>

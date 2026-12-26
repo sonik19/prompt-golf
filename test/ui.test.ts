@@ -48,7 +48,7 @@ test("serves tasks and saved runs, newest first, and counts unreadable ones", as
 });
 
 test("serves the page and raw results, and nothing else", async () => {
-  for (const path of ["/", "/app.js", "/style.css"]) assert.equal((await fetch(url + path)).status, 200, path);
+  for (const path of ["/", "/app.js", "/mock.js", "/style.css"]) assert.equal((await fetch(url + path)).status, 200, path);
   assert.equal(await (await fetch(`${url}/raw/new-1`)).text(), "raw bytes");
   for (const path of ["/raw/..%2f..", "/raw/nope", "/raw/in-progress", "/package.json", "/constructor"]) {
     assert.equal((await fetch(url + path)).status, 404, path);

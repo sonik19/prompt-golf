@@ -11,6 +11,7 @@ const FILES: Record<string, [file: string, type: string]> = {
   "/": ["index.html", "text/html"],
   "/app.js": ["app.js", "text/javascript"],
   "/style.css": ["style.css", "text/css"],
+  "/mock.js": ["mock.js", "text/javascript"],
 };
 
 function loadData(root: string, runsDir: string) {
