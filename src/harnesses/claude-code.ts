@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
-import type { Provider, ProviderRequest, ProviderResult, TokenUsage } from "../core/contracts.ts";
+import type { Harness, HarnessRequest, HarnessResult, TokenUsage } from "../core/contracts.ts";
 import { ArenaError } from "../core/errors.ts";
 
 /** First version that hides credential files from sandboxed commands. Every other flag and setting used here is older. */
@@ -47,8 +47,8 @@ const count = (value: unknown): number | null =>
   typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
 
 /** Reads Claude Code's JSON output. Unexpected output counts as a failure, and missing metrics stay null. */
-function parseResult(rawOutput: string, stderr: string, durationMs: number): ProviderResult {
-  const result: ProviderResult = {
+function parseResult(rawOutput: string, stderr: string, durationMs: number): HarnessResult {
+  const result: HarnessResult = {
     status: "failed",
     models: [],
     tokens: { input: null, output: null, cacheRead: null, cacheWrite: null },
@@ -92,15 +92,16 @@ function parseResult(rawOutput: string, stderr: string, durationMs: number): Pro
   return result;
 }
 
-export class ClaudeCodeProvider implements Provider {
+export class ClaudeCodeHarness implements Harness {
   readonly id = "claude-code";
+  readonly providers = ["anthropic"];
   private readonly bin: string;
 
   constructor(bin = "claude") {
     this.bin = bin;
   }
 
-  async run(request: ProviderRequest): Promise<ProviderResult> {
+  async run(request: HarnessRequest): Promise<HarnessResult> {
     if (!/^[\w][\w.:/@[\]-]*$/.test(request.model)) throw new ArenaError(`Invalid model name "${request.model}"`);
     // Claude Code does not apply its read block to commands when the path contains glob characters.
     if (/[*?[\]{}]/.test(request.workspaceDir)) {

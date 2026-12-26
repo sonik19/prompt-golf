@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { get } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,7 +14,7 @@ let url: string;
 let close: () => void;
 
 const attempt = (id: string, createdAt: string): Attempt => ({
-  id, createdAt, challengeId: "latest-render", challengeVersion: 1, mode: "one-shot", providerId: "claude-code",
+  id, createdAt, challengeId: "latest-render", challengeVersion: 1, mode: "one-shot", provider: "anthropic", harness: "claude-code",
   requestedModel: "haiku", effort: "low", prompt: "<b>my prompt</b>", userPrompts: 1, solution: "x = 1", grade: null,
   run: {
     status: "completed", models: ["m"], tokens: { input: 1, output: 2, cacheRead: null, cacheWrite: 4 },
@@ -61,4 +61,13 @@ test("refuses requests for another host name", async () => {
     get(`${url}/api/data`, { headers: { host: "evil.example" } }, (response) => resolve(response.resume().statusCode)).on("error", reject);
   });
   assert.equal(status, 403);
+});
+
+test("reads runs saved before provider and harness were separate", async () => {
+  const file = join(runs, "old-1", "run.json");
+  const { provider, harness, ...saved } = JSON.parse(readFileSync(file, "utf8"));
+  writeFileSync(file, JSON.stringify({ ...saved, providerId: harness }));
+  const data: any = await (await fetch(`${url}/api/data`)).json();
+  const old = data.attempts.find((a: any) => a.id === "old-1");
+  assert.deepEqual([old.provider, old.harness], [provider, harness]);
 });

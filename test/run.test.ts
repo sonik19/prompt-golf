@@ -5,9 +5,10 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { formatAttempt } from "../src/commands/run.ts";
 import { loadChallenge } from "../src/core/challenges.ts";
-import type { Attempt, ProviderRequest } from "../src/core/contracts.ts";
+import type { Attempt, HarnessRequest } from "../src/core/contracts.ts";
 import { createRunFolder, saveAttempt } from "../src/core/workspace.ts";
-import { ClaudeCodeProvider } from "../src/providers/claude-code.ts";
+import { ClaudeCodeHarness } from "../src/harnesses/claude-code.ts";
+import { selectHarness } from "../src/harnesses/index.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 const SUCCESS = {
@@ -34,10 +35,10 @@ fs.writeFileSync(${JSON.stringify(log)}, JSON.stringify({
 }));
 ${body}`);
   chmodSync(bin, 0o755);
-  const request: ProviderRequest = {
+  const request: HarnessRequest = {
     workspaceDir: dir, denyRead: ["/private/grader"], prompt: "--solve it", model: "haiku", timeoutMs: 10_000, maxCostUsd: 1, effort: "low",
   };
-  return { provider: new ClaudeCodeProvider(bin), request, dir, call: () => JSON.parse(readFileSync(log, "utf8")) };
+  return { harness: new ClaudeCodeHarness(bin), request, dir, call: () => JSON.parse(readFileSync(log, "utf8")) };
 }
 
 const print = (value: unknown) => `console.log(${JSON.stringify(JSON.stringify(value))});`;
@@ -53,8 +54,8 @@ test("a workspace holds only the task and starter, and is new each time", (t) =>
 test("invokes Claude Code with isolation on and the prompt untouched", async (t) => {
   process.env.ARENA_TEST_SECRET = "secret";
   t.after(() => delete process.env.ARENA_TEST_SECRET);
-  const { provider, request, dir, call } = fakeClaude(t, print(SUCCESS));
-  const result = await provider.run(request);
+  const { harness, request, dir, call } = fakeClaude(t, print(SUCCESS));
+  const result = await harness.run(request);
   assert.equal(result.status, "completed");
   assert.deepEqual(result.models, ["claude-test-1"]);
   assert.equal(result.estimatedCostUsd, 0.25);
@@ -79,18 +80,18 @@ test("invokes Claude Code with isolation on and the prompt untouched", async (t)
 test("reports errors, keeping the cost when known", async (t) => {
   const overBudget = { ...SUCCESS, subtype: "error_max_budget_usd", is_error: true, result: undefined };
   const budget = fakeClaude(t, print(overBudget));
-  const first = await budget.provider.run(budget.request);
+  const first = await budget.harness.run(budget.request);
   assert.deepEqual([first.status, first.estimatedCostUsd, first.error], ["failed", 0.25, "error_max_budget_usd"]);
 
   const sandbox = fakeClaude(t, `console.error("sandbox unavailable"); process.exit(1);`);
-  const second = await sandbox.provider.run(sandbox.request);
+  const second = await sandbox.harness.run(sandbox.request);
   assert.deepEqual([second.status, second.estimatedCostUsd, second.error], ["failed", null, "sandbox unavailable"]);
 });
 
 test("adds up models, and never turns a missing metric into zero", async (t) => {
   const run = async (changes: object) => {
-    const { provider, request } = fakeClaude(t, print({ ...SUCCESS, ...changes }));
-    return provider.run(request);
+    const { harness, request } = fakeClaude(t, print({ ...SUCCESS, ...changes }));
+    return harness.run(request);
   };
   const usage = SUCCESS.modelUsage["claude-test-1"];
   const none = { input: null, output: null, cacheRead: null, cacheWrite: null };
@@ -115,7 +116,7 @@ test("saves and prints an attempt with its gaps visible", (t) => {
   const dir = tempDir(t);
   const attempt: Attempt = {
     id: "x", createdAt: "2026-01-01T00:00:00.000Z", challengeId: "latest-render", challengeVersion: 1, mode: "one-shot",
-    providerId: "claude-code", requestedModel: "haiku", effort: null, prompt: "p", userPrompts: 1, solution: null, grade: null,
+    provider: "anthropic", harness: "claude-code", requestedModel: "haiku", effort: null, prompt: "p", userPrompts: 1, solution: null, grade: null,
     run: {
       status: "completed", models: ["claude-test-1"], tokens: { input: 1234, output: 0, cacheRead: null, cacheWrite: 5 },
       estimatedCostUsd: 0.25, agentTurns: 7, durationMs: 1500, rawOutput: "raw bytes",
@@ -123,6 +124,7 @@ test("saves and prints an attempt with its gaps visible", (t) => {
   };
   const text = formatAttempt(attempt);
   assert.match(text, /Model +claude-test-1 \(requested: haiku\)/);
+  assert.match(text, /Provider +anthropic\nHarness +claude-code\n/);
   assert.match(text, /Effort +model default/);
   assert.match(formatAttempt({ ...attempt, effort: "high" }), /Effort +high/);
   assert.match(text, /User prompts +1\nAgent turns +7\n/);
@@ -137,24 +139,30 @@ test("saves and prints an attempt with its gaps visible", (t) => {
 });
 
 test("keeps the metrics Claude Code reports when interrupted at the time limit", async (t) => {
-  const { provider, request } = fakeClaude(t, `process.on("SIGINT", () => { ${print(SUCCESS)} process.exit(); }); setInterval(() => {}, 1000);`);
-  const result = await provider.run({ ...request, timeoutMs: 1000 });
+  const { harness, request } = fakeClaude(t, `process.on("SIGINT", () => { ${print(SUCCESS)} process.exit(); }); setInterval(() => {}, 1000);`);
+  const result = await harness.run({ ...request, timeoutMs: 1000 });
   assert.deepEqual([result.status, result.estimatedCostUsd, result.agentTurns], ["timed_out", 0.25, 7]);
 });
 
 test("force-stops a process that ignores the interrupt, leaving metrics unreported", async (t) => {
-  const { provider, request } = fakeClaude(t, `process.on("SIGINT", () => {}); setInterval(() => {}, 1000);`);
-  const result = await provider.run({ ...request, timeoutMs: 1000 });
+  const { harness, request } = fakeClaude(t, `process.on("SIGINT", () => {}); setInterval(() => {}, 1000);`);
+  const result = await harness.run({ ...request, timeoutMs: 1000 });
   assert.deepEqual([result.status, result.estimatedCostUsd, result.rawOutput], ["timed_out", null, ""]);
 });
 
 test("refuses to start without the protections it needs", async (t) => {
   const old = fakeClaude(t, print(SUCCESS), "2.1.340 (Claude Code)");
-  await assert.rejects(old.provider.run(old.request), /2\.1\.341 or later/);
+  await assert.rejects(old.harness.run(old.request), /2\.1\.341 or later/);
   assert.throws(old.call, /ENOENT/);
-  await assert.rejects(new ClaudeCodeProvider("/nonexistent/claude").run(old.request), /not available/);
+  await assert.rejects(new ClaudeCodeHarness("/nonexistent/claude").run(old.request), /not available/);
 
   const ok = fakeClaude(t, print(SUCCESS));
-  await assert.rejects(ok.provider.run({ ...ok.request, workspaceDir: "/tmp/a[b]" }), /cannot protect/);
-  await assert.rejects(ok.provider.run({ ...ok.request, model: "--bare" }), /Invalid model/);
+  await assert.rejects(ok.harness.run({ ...ok.request, workspaceDir: "/tmp/a[b]" }), /cannot protect/);
+  await assert.rejects(ok.harness.run({ ...ok.request, model: "--bare" }), /Invalid model/);
+});
+
+test("accepts only a harness and provider that work together", () => {
+  assert.equal(selectHarness("claude-code", "anthropic").id, "claude-code");
+  assert.throws(() => selectHarness("other", "anthropic"), /Unknown harness "other"\. Available: claude-code/);
+  assert.throws(() => selectHarness("claude-code", "openai"), /does not support provider "openai"\. Available: anthropic/);
 });

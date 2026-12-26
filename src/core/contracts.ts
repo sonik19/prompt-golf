@@ -1,7 +1,7 @@
 // The three seams of the system. Implementations arrive in later stages; see docs/architecture.md.
 import type { Challenge } from "./challenges.ts";
 
-export interface ProviderRequest {
+export interface HarnessRequest {
   /** Disposable directory holding only the challenge's public files. */
   workspaceDir: string;
   /** Paths the agent must never read, such as the grading tests. */
@@ -21,9 +21,9 @@ export interface TokenUsage {
   cacheWrite: number | null;
 }
 
-export interface ProviderResult {
+export interface HarnessResult {
   status: "completed" | "failed" | "timed_out";
-  /** Models the provider reports having used. Empty means not reported. */
+  /** Models the harness reports having used. Empty means not reported. */
   models: string[];
   /** Totals across all models. */
   tokens: TokenUsage;
@@ -33,7 +33,7 @@ export interface ProviderResult {
   agentTurns: number | null;
   /** Wall-clock time measured by AI Arena. */
   durationMs: number;
-  /** The provider's output, byte for byte. Empty if it printed nothing. */
+  /** The harness's output, byte for byte. Empty if it printed nothing. */
   rawOutput: string;
   error?: string;
 }
@@ -42,9 +42,11 @@ export interface ProviderResult {
  * Runs one prompt in a fresh session that edits files in the workspace.
  * Throws ArenaError, without starting a session, if it cannot isolate the agent.
  */
-export interface Provider {
+export interface Harness {
   readonly id: string;
-  run(request: ProviderRequest): Promise<ProviderResult>;
+  /** Services whose models it can run, such as "anthropic". */
+  readonly providers: readonly string[];
+  run(request: HarnessRequest): Promise<HarnessResult>;
 }
 
 export interface TestFailure {
@@ -82,7 +84,10 @@ export interface Attempt {
   challengeId: string;
   challengeVersion: number;
   mode: "one-shot";
-  providerId: string;
+  /** The service whose model was used, such as "anthropic". */
+  provider: string;
+  /** The agent tool that ran it, such as "claude-code". */
+  harness: string;
   /** As typed by the user. `run.models` holds what was actually used. */
   requestedModel: string;
   /** As requested by the user. Null means the model's default. */
@@ -92,7 +97,7 @@ export interface Attempt {
   userPrompts: number;
   /** Null when the agent left no regular solution file. */
   solution: string | null;
-  run: ProviderResult;
+  run: HarnessResult;
   /** Null when not graded. */
   grade: GradeResult | null;
 }

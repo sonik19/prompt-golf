@@ -3,6 +3,8 @@ import { acceptance, players, upcomingChallenges } from "./mock.js";
 
 const main = document.querySelector("#main");
 const demoSwitch = document.querySelector("#demo");
+const PROVIDERS = { anthropic: "Anthropic" };
+const HARNESSES = { "claude-code": "Claude Code" };
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 const MODELS = ["claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6", "claude-fable-5-2"];
 
@@ -12,7 +14,7 @@ let order = "best";
 let modelFilter = "";
 let board = "";
 const filter = { text: "", difficulty: "" };
-const draft = { prompt: "Read task.md and implement solution.py.", model: MODELS[0], effort: "low" };
+const draft = { prompt: "Read task.md and implement solution.py.", provider: "anthropic", harness: "claude-code", model: MODELS[0], effort: "low" };
 
 // --- Building blocks ---
 
@@ -111,6 +113,8 @@ const date = (iso) => new Date(iso).toLocaleString(undefined, { dateStyle: "medi
 const shortDate = (iso) => new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 /** "claude-haiku-5-5" becomes "Haiku 5.5". Anything else is shown as it is. */
 const modelName = (id) => id.replace(/^claude-([a-z]+)-(\d+)-(\d+)$/, (_, name, major, minor) => `${name[0].toUpperCase()}${name.slice(1)} ${major}.${minor}`);
+const providerName = (id) => PROVIDERS[id] ?? id;
+const harnessName = (id) => HARNESSES[id] ?? id;
 const modelOf = ({ run, requestedModel }) => (run.models.length ? run.models.map(modelName).join(", ") : `${modelName(requestedModel)} (requested)`);
 const challengeOf = (id) => data.challenges.find((c) => c.id === id);
 const titleOf = (id) => challengeOf(id)?.title ?? id;
@@ -250,6 +254,7 @@ function submissions(attempts, challengeId) {
     ["Result", (a) => el("a", { href: `#/run/${a.id}` }, verdict(a))],
     ["Tests", tests, "num"],
     ...(challengeId ? [] : [["Challenge", (a) => titleOf(a.challengeId)]]),
+    ...(challengeId ? [] : [["Provider", (a) => providerName(a.provider)], ["Harness", (a) => harnessName(a.harness)]]),
     ["Model", modelOf],
     ["Effort", (a) => a.effort ?? "default"],
     ["Est. API cost", (a) => cost(a.run.estimatedCostUsd), "num"],
@@ -291,13 +296,15 @@ function comparison(attempts) {
 const quote = (text) => `'${text.replaceAll("'", `'\\''`)}'`;
 
 function composer(challenge) {
-  const command = () => `npm run arena -- run ${challenge.id} --model ${draft.model} --effort ${draft.effort} --prompt ${quote(draft.prompt)}`;
+  const command = () => `npm run arena -- run ${challenge.id} --provider ${draft.provider} --harness ${draft.harness} --model ${draft.model} --effort ${draft.effort} --prompt ${quote(draft.prompt)}`;
   const preview = el("pre", { class: "wrap" }, command());
   const update = (key) => (value) => { draft[key] = value; preview.textContent = command(); };
   const latest = attemptsFor(challenge.id)[0];
   return el("div", { class: "pane" }, el("div", { class: "tabs" }, el("h2", {}, "Your prompt")), el("div", { class: "body stack" },
     el("div", { class: "composer" },
       el("div", { class: "pair" },
+        el("label", {}, "Provider", select("Provider", draft.provider, Object.entries(PROVIDERS), update("provider"))),
+        el("label", {}, "Harness", select("Harness", draft.harness, Object.entries(HARNESSES), update("harness"))),
         el("label", {}, "Model", select("Model", draft.model, MODELS.map((m) => [m, modelName(m)]), update("model"))),
         el("label", {}, "Effort", select("Effort", draft.effort, EFFORTS.map((e) => [e, e]), update("effort")))),
       el("label", {}, "Prompt", el("textarea", { spellcheck: "false", value: draft.prompt, oninput: (event) => update("prompt")(event.target.value) })),
@@ -380,7 +387,7 @@ function runPage(id) {
     ["Effort requested", attempt.effort ?? "Model default"], ["User prompts", number(attempt.userPrompts)], ["Agent turns", number(run.agentTurns)],
     ["Input tokens", number(run.tokens.input)], ["Output tokens", number(run.tokens.output)],
     ["Cache read tokens", number(run.tokens.cacheRead)], ["Cache write tokens", number(run.tokens.cacheWrite)],
-    ["Started", date(attempt.createdAt)], ["Mode", attempt.mode], ["Provider", attempt.providerId],
+    ["Started", date(attempt.createdAt)], ["Mode", attempt.mode], ["Provider", providerName(attempt.provider)], ["Harness", harnessName(attempt.harness)],
     ["Challenge version", attempt.challengeVersion], ["Run ID", attempt.id],
   ];
   return el("div", { class: "stack" },

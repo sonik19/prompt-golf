@@ -2,12 +2,15 @@ import { lstatSync, readFileSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import type { Challenge } from "../core/challenges.ts";
-import type { Attempt, Grader, Provider, ProviderResult } from "../core/contracts.ts";
+import type { Attempt, Grader, HarnessResult } from "../core/contracts.ts";
 import { ArenaError } from "../core/errors.ts";
+import { selectHarness } from "../harnesses/index.ts";
 import { createRunFolder, saveAttempt } from "../core/workspace.ts";
 import { formatGrade, gradeExitCode } from "./grade.ts";
 
 export interface RunOptions {
+  provider: string;
+  harness: string;
   model?: string;
   effort?: string;
   prompt?: string;
@@ -58,13 +61,15 @@ function readSolution(path: string): string | null {
 
 const NOT_REPORTED = "not reported";
 
-export function formatAttempt({ run, requestedModel, effort, userPrompts }: Attempt): string {
+export function formatAttempt({ run, provider, harness, requestedModel, effort, userPrompts }: Attempt): string {
   const { input, output, cacheRead, cacheWrite } = run.tokens;
   const show = (value: number | null) => value?.toLocaleString("en-US") ?? NOT_REPORTED;
   const cost = run.estimatedCostUsd;
   const rows: [string, string][] = [
     ["Status", run.status.replace("_", " ")],
     ...(run.error ? [["Error", run.error] as [string, string]] : []),
+    ["Provider", provider],
+    ["Harness", harness],
     ["Model", `${run.models.join(", ") || NOT_REPORTED} (requested: ${requestedModel})`],
     ["Effort", effort ?? "model default"],
     ["User prompts", String(userPrompts)],
@@ -80,7 +85,8 @@ export function formatAttempt({ run, requestedModel, effort, userPrompts }: Atte
 }
 
 /** Runs and grades one one-shot attempt. Returns the exit code. */
-export async function run(challenge: Challenge, provider: Provider, grader: Grader, options: RunOptions): Promise<number> {
+export async function run(challenge: Challenge, grader: Grader, options: RunOptions): Promise<number> {
+  const harness = selectHarness(options.harness, options.provider);
   const model = await readModel(options);
   const prompt = await readPrompt(options);
   if (!prompt.trim()) throw new ArenaError("The prompt is empty");
@@ -91,9 +97,9 @@ export async function run(challenge: Challenge, provider: Provider, grader: Grad
   const { runDir, workspaceDir } = createRunFolder(challenge);
   const createdAt = new Date().toISOString();
   console.error(`Running ${challenge.id} with ${model}...`);
-  let result: ProviderResult;
+  let result: HarnessResult;
   try {
-    result = await provider.run({
+    result = await harness.run({
       workspaceDir,
       denyRead: [challenge.graderDir],
       prompt,
@@ -115,7 +121,8 @@ export async function run(challenge: Challenge, provider: Provider, grader: Grad
     challengeId: challenge.id,
     challengeVersion: challenge.version,
     mode: "one-shot",
-    providerId: provider.id,
+    provider: options.provider,
+    harness: harness.id,
     requestedModel: model,
     effort: options.effort ?? null,
     prompt,
@@ -129,7 +136,7 @@ export async function run(challenge: Challenge, provider: Provider, grader: Grad
   const unchanged = solution === readFileSync(join(challenge.dir, challenge.entrypoint), "utf8");
   console.log(formatAttempt(attempt));
   console.log(`${"Solution".padEnd(15)}${solution === null ? "missing" : solutionPath}${unchanged ? " (unchanged from the starter)" : ""}`);
-  console.log(`${"Saved in".padEnd(15)}${runDir}${result.rawOutput ? "" : " (no raw result: the provider printed nothing)"}`);
+  console.log(`${"Saved in".padEnd(15)}${runDir}${result.rawOutput ? "" : " (no raw result: the harness printed nothing)"}`);
   if (!options.grade) return result.status === "completed" ? 0 : 1;
 
   // Whatever the agent left is graded, even if it ran out of time or budget.

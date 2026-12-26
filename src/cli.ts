@@ -8,7 +8,6 @@ import { listChallenges, loadChallenge, readTask } from "./core/challenges.ts";
 import { ArenaError, InfrastructureError } from "./core/errors.ts";
 import { startServer } from "./ui/server.ts";
 import { DockerGrader } from "./graders/docker.ts";
-import { ClaudeCodeProvider } from "./providers/claude-code.ts";
 
 const program = new Command("arena")
   .description("Find the most cost-effective model and prompt that solves a coding challenge.")
@@ -50,6 +49,8 @@ program
   .command("run")
   .description("run one one-shot attempt in a fresh, sandboxed workspace, then grade it")
   .argument("<challenge>", "challenge id")
+  .option("--provider <name>", "service that provides the model", "anthropic")
+  .option("--harness <name>", "agent tool that runs the model", "claude-code")
   .option("-m, --model <model>", "Claude model: haiku, sonnet, opus, fable, or a full name (asked for if omitted)")
   .option("-p, --prompt <text>", "your prompt, sent exactly as written (asked for if omitted)")
   .option("-f, --prompt-file <file>", "read the prompt from a file")
@@ -59,7 +60,7 @@ program
   .option("--no-grade", "skip grading, for example when Docker is not available")
   .addHelpText("after", "\nThe workspace contains only task.md and solution.py. Your prompt has to point the model at them.")
   .action(async (id: string, options: RunOptions) => {
-    process.exitCode = await run(loadChallenge(root(), id), new ClaudeCodeProvider(), new DockerGrader(), options);
+    process.exitCode = await run(loadChallenge(root(), id), new DockerGrader(), options);
   });
 
 program

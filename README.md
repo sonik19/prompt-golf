@@ -36,7 +36,7 @@ npm run arena -- grade latest-render path/to/solution.py
 npm run arena -- ui
 ```
 
-Leave out `--model` or `--prompt` to be asked for them, or use `--prompt-file`. Set the reasoning effort with `--effort low|medium|high|xhigh|max`; it is saved with the run. The prompt is sent exactly as written, so it has to point the model at `task.md`.
+Leave out `--model` or `--prompt` to be asked for them, or use `--prompt-file`. `--provider` is the service behind the model and `--harness` the agent tool that runs it; for now the only choices are the defaults, `anthropic` and `claude-code`. Set the reasoning effort with `--effort low|medium|high|xhigh|max`; it is saved with the run. The prompt is sent exactly as written, so it has to point the model at `task.md`.
 
 Each run is one fresh Claude Code session in a new folder under `~/.arena/runs/`:
 

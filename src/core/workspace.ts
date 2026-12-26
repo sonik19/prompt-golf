@@ -26,7 +26,7 @@ export function createRunFolder(challenge: Challenge, runsDir = RUNS_DIR): RunFo
   return { runDir, workspaceDir };
 }
 
-/** Saves `run.json`, and the provider's untouched output as `raw-result.json` if there was any. */
+/** Saves `run.json`, and the harness's untouched output as `raw-result.json` if there was any. */
 export function saveAttempt(runDir: string, attempt: Attempt): void {
   const { rawOutput, ...run } = attempt.run;
   writeFileSync(join(runDir, "run.json"), `${JSON.stringify({ ...attempt, run }, null, 2)}\n`);
@@ -35,6 +35,11 @@ export function saveAttempt(runDir: string, attempt: Attempt): void {
 
 /** An attempt as stored in `run.json`, which leaves the raw output to its own file. */
 export type SavedAttempt = Omit<Attempt, "run"> & { run: Omit<Attempt["run"], "rawOutput">; hasRawResult: boolean };
+
+/** Early runs recorded only `providerId`, which held the harness. All of them used Anthropic's models. */
+function origin(saved: { provider?: string; harness?: string; providerId?: string }) {
+  return { provider: saved.provider ?? "anthropic", harness: saved.harness ?? saved.providerId ?? "unknown" };
+}
 
 /** Reads every saved run, newest first. Folders without a readable `run.json`, such as a run in progress, are counted. */
 export function listAttempts(runsDir = RUNS_DIR): { attempts: SavedAttempt[]; unreadable: number } {
@@ -47,7 +52,7 @@ export function listAttempts(runsDir = RUNS_DIR): { attempts: SavedAttempt[]; un
     try {
       const saved = JSON.parse(readFileSync(join(runDir, "run.json"), "utf8"));
       if (saved.id !== entry.name || !saved.run?.tokens || typeof saved.createdAt !== "string") throw new Error("not a run");
-      attempts.push({ ...saved, hasRawResult: existsSync(join(runDir, "raw-result.json")) });
+      attempts.push({ ...saved, ...origin(saved), hasRawResult: existsSync(join(runDir, "raw-result.json")) });
     } catch {
       unreadable++;
     }
@@ -56,7 +61,7 @@ export function listAttempts(runsDir = RUNS_DIR): { attempts: SavedAttempt[]; un
   return { attempts, unreadable };
 }
 
-/** The provider's untouched output, or null if there is none. */
+/** The harness's untouched output, or null if there is none. */
 export function readRawResult(id: string, runsDir = RUNS_DIR): string | null {
   const file = join(runsDir, id, "raw-result.json");
   return /^[A-Za-z0-9-]+$/.test(id) && existsSync(file) ? readFileSync(file, "utf8") : null;

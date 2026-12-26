@@ -7,7 +7,7 @@ AI Arena finds the cheapest model and prompt that solves a challenge. The MVP ru
 ```
 challenge + prompt + model
   -> workspace   fresh folder in ~/.arena/runs/<run>/, holding only the task and starter file
-  -> Provider    Claude Code edits solution.py
+  -> Harness     Claude Code edits solution.py
   -> freeze      copy out solution.py only
   -> Grader      pytest in a locked-down container
   -> ResultStore one SQLite row
@@ -21,9 +21,10 @@ challenge + prompt + model
 | `src/cli.ts` | Commands and output, no logic | done |
 | `src/commands/doctor.ts` | Prerequisite checks | done |
 | `src/core/challenges.ts` | Load and validate challenges | done |
-| `src/core/contracts.ts` | `Provider`, `Grader`, `ResultStore` | done |
+| `src/core/contracts.ts` | `Harness`, `Grader`, `ResultStore` | done |
 | `src/core/workspace.ts` | Fresh run folder, saving `run.json` and the raw result | done |
-| `src/providers/claude-code.ts` | Isolated Claude Code session, JSON result | done |
+| `src/harnesses/claude-code.ts` | Isolated Claude Code session, JSON result | done |
+| `src/harnesses/index.ts` | Checks that a harness and provider work together | done |
 | `src/commands/run.ts` | One-shot attempt, then grading | done |
 | `src/graders/docker.ts` | Runs the grading container, interprets its report | done |
 | `src/commands/grade.ts` | Grade an existing file, print results | done |
@@ -36,6 +37,10 @@ challenge + prompt + model
 **Node and dependencies.** Node 22.18+ runs TypeScript directly in development and includes `node:sqlite`, so the
 only runtime dependency is `commander`. `node:sqlite` is still marked experimental in Node 22; `ResultStore` keeps it
 replaceable.
+
+**Provider and harness.** The *provider* is the service behind the model (`anthropic`). The *harness* is the agent tool
+that runs it (`claude-code`). They are separate because one harness can support several providers, and both affect
+results. An unsupported combination is refused before anything runs.
 
 **Isolating the agent.** The agent gets Read, Edit, Write and Bash, held in by two separate layers, because Claude
 Code's sandbox covers only shell commands:
@@ -97,14 +102,15 @@ API-equivalent estimate, even on a subscription, and an unknown cost ranks after
 ## Stages
 
 1. **Scaffold** (done): `list`, `show`, `doctor`, contracts.
-2. **One-shot runs** (done): workspaces, Claude Code provider, `arena run`.
+2. **One-shot runs** (done): workspaces, Claude Code harness, `arena run`.
 3. **Grading** (done): grader image, Docker grader, `arena grade`, and grading at the end of `arena run`.
 4. **Results** (next): SQLite store replacing `run.json`, `arena results [challenge]` with ranking.
 
 Later, and not designed in detail here:
 
-- **More providers**: add a `Provider` implementation.
-- **Interactive mode**: needs its own multi-turn contract next to `Provider`, and a submission count. Workspaces,
+- **More providers and harnesses**: add a `Harness` implementation to `src/harnesses/index.ts`, listing the providers it
+  supports.
+- **Interactive mode**: needs its own multi-turn contract next to `Harness`, and a submission count. Workspaces,
   grading and storage are reused.
 - **Online leaderboard**: attempts already record challenge version, model, effort, prompt, cost and solution, so a
   server could re-grade them.
