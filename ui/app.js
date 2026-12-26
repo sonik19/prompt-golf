@@ -72,10 +72,12 @@ function renderTask(id) {
   const task = data.challenges.find((c) => c.id === id);
   if (id && !task) return renderMissing("This task doesn't exist.");
   const attempts = data.attempts.filter((a) => !id || a.challengeId === id);
-  if (order === "best") attempts.sort(byRank);
+  // Costs only compare within a task, so the combined view keeps each task's results together.
+  const position = (a) => data.challenges.findIndex((c) => c.id === a.challengeId);
+  if (order === "best") attempts.sort((a, b) => position(a) - position(b) || byRank(a, b));
 
   const select = el("select", { onchange: (event) => { order = event.target.value; render(); } },
-    el("option", { value: "best", selected: order === "best" && "" }, "Best score, then cost"),
+    el("option", { value: "best", selected: order === "best" && "" }, "Correct first, then cheapest"),
     el("option", { value: "newest", selected: order === "newest" && "" }, "Newest first"));
 
   main.replaceChildren(...[
