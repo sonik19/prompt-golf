@@ -1,0 +1,11 @@
+{
+  "id": "book-store",
+  "title": "Bookshop bundles",
+  "difficulty": "hard",
+  "version": 1,
+  "language": "python",
+  "entrypoint": "solution.py",
+  "function": "total",
+  "description": "task.md",
+  "test_count": 20
+}

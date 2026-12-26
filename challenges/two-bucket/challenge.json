@@ -1,0 +1,11 @@
+{
+  "id": "two-bucket",
+  "title": "Two buckets",
+  "difficulty": "medium",
+  "version": 1,
+  "language": "python",
+  "entrypoint": "solution.py",
+  "function": "measure",
+  "description": "task.md",
+  "test_count": 11
+}
