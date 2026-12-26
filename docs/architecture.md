@@ -1,0 +1,103 @@
+# Architecture and plan
+
+AI Arena finds the cheapest model and prompt that solves a challenge. The MVP runs entirely on one machine.
+
+## One attempt
+
+```
+challenge + prompt + model
+  -> workspace   fresh folder in ~/.arena/runs/<run>/, holding only the task and starter file
+  -> Provider    Claude Code edits solution.py
+  -> freeze      copy out solution.py only
+  -> Grader      pytest in a locked-down container
+  -> ResultStore one SQLite row
+```
+
+`arena run` covers everything but the last step today; until then each run is saved as `run.json`. The three capitalised parts are interfaces in
+`src/core/contracts.ts`; everything else is a plain function.
+
+| Path | Role | Status |
+| --- | --- | --- |
+| `src/cli.ts` | Commands and output, no logic | done |
+| `src/commands/doctor.ts` | Prerequisite checks | done |
+| `src/core/challenges.ts` | Load and validate challenges | done |
+| `src/core/contracts.ts` | `Provider`, `Grader`, `ResultStore` | done |
+| `src/core/workspace.ts` | Fresh run folder, saving `run.json` and the raw result | done |
+| `src/providers/claude-code.ts` | Isolated Claude Code session, JSON result | done |
+| `src/commands/run.ts` | One-shot attempt, then grading | done |
+| `src/graders/docker.ts` | Runs the grading container, interprets its report | done |
+| `src/commands/grade.ts` | Grade an existing file, print results | done |
+| `grader-image/` | Pinned Python and pytest image, and the in-container runner | done |
+| `src/stores/sqlite.ts` | Results | later |
+
+## Decisions
+
+**Node and dependencies.** Node 22.18+ runs TypeScript directly in development and includes `node:sqlite`, so the
+only runtime dependency is `commander`. `node:sqlite` is still marked experimental in Node 22; `ResultStore` keeps it
+replaceable.
+
+**Isolating the agent.** The agent gets Read, Edit, Write and Bash, held in by two separate layers, because Claude
+Code's sandbox covers only shell commands:
+
+- *File tools*: `--restricted` confines them to the workspace and ignores personal settings.
+- *Shell*: the sandbox has no network and no unsandboxed retries. It cannot read home folders, `/Volumes` or similar
+  roots, and the grader folder is denied explicitly in case the repository lives elsewhere. Workspaces sit in the home
+  folder so that runs cannot read each other.
+
+Nothing can approve an exception, because permission prompts are denied. MCP servers and skills are off. Only an
+allowlist of environment variables is passed on, and login variables are hidden from shell commands. AI Arena never
+reads, asks for or stores credentials; Claude Code uses its own login.
+
+**Failing safely.** A run is refused if Claude Code is missing or too old, or if the workspace path contains glob
+characters, which would lift the read block. `failIfUnavailable` makes Claude Code exit, or refuse each command, when
+the sandbox cannot start. Settings managed by an organization take priority over these.
+
+**Limit of the sandbox.** Anthropic documents it as protection against mistakes, not a security boundary. It suits a
+local MVP. Untrusted challenges or a public competition need the agent in a container or VM.
+
+**Metrics.** *User prompts* are counted by AI Arena and are always 1 in one-shot mode. *Agent turns* are Claude Code's
+`num_turns`: internal model round trips. Tokens come from `modelUsage`, summed over every model used, because the
+simpler `usage` field leaves some requests out. Elapsed time is wall-clock time measured by AI Arena.
+
+A missing metric is `null` and shown as "not reported", never as 0. That includes a failed run whose usage is all
+zeros, which Claude Code can produce after a crash, and a cost for a model it has no price for. At the time limit the
+agent is interrupted rather than killed, because Claude Code then still reports its metrics.
+
+**Isolated grading.** Each grading uses a new container with no network, a non-root user, no capabilities, a
+read-only filesystem, one CPU, 512 MB of memory and 64 processes. The tests get 10 seconds in total. The container
+sees copies of two files, the solution and its tests, mounted read-only from a temp folder. The project, home folder
+and Docker socket are never mounted, and the proxy settings Docker would add from the user's configuration are blanked.
+
+**Whose fault is it?** A small runner in the container supervises pytest from outside its process and records each
+test as it finishes, so results survive a crash or timeout.
+
+| What happened | Result |
+| --- | --- |
+| Failed test, import error, crash, out of memory | `graded`; tests that did not pass earn nothing |
+| Tests exceed the time limit | `timed_out`; tests that passed before it still count |
+| Docker missing, broken grading tests, wrong `test_count`, no report | `error`; no score at all |
+
+Docker is checked before the model runs, so a missing setup does not waste a paid attempt. Failure messages can reveal
+the tests, so a future interactive mode must not pass them back to the agent.
+
+**Known limit.** The solution runs in the same Python process as pytest, so malicious code could fake its score or
+read the tests. That is acceptable for local use. An online leaderboard would need a separate scoring process.
+
+**Scoring.** One test is one point, out of the challenge's `test_count`. The denominator never comes from pytest,
+which collects nothing when a solution fails to import. Rank by score, then cost, then time. Cost is an
+API-equivalent estimate, even on a subscription, and an unknown cost ranks after every known one.
+
+## Stages
+
+1. **Scaffold** (done): `list`, `show`, `doctor`, contracts.
+2. **One-shot runs** (done): workspaces, Claude Code provider, `arena run`.
+3. **Grading** (done): grader image, Docker grader, `arena grade`, and grading at the end of `arena run`.
+4. **Results** (next): SQLite store replacing `run.json`, `arena results [challenge]` with ranking.
+
+Later, and not designed in detail here:
+
+- **More providers**: add a `Provider` implementation.
+- **Interactive mode**: needs its own multi-turn contract next to `Provider`, and a submission count. Workspaces,
+  grading and storage are reused.
+- **Online leaderboard**: attempts already record challenge version, model, effort, prompt, cost and solution, so a
+  server could re-grade them.

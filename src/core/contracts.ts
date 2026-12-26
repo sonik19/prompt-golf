@@ -1,0 +1,103 @@
+// The three seams of the system. Implementations arrive in later stages; see docs/architecture.md.
+import type { Challenge } from "./challenges.ts";
+
+export interface ProviderRequest {
+  /** Disposable directory holding only the challenge's public files. */
+  workspaceDir: string;
+  /** Paths the agent must never read, such as the grading tests. */
+  denyRead: string[];
+  prompt: string;
+  model: string;
+  effort?: string;
+  timeoutMs: number;
+  maxCostUsd?: number;
+}
+
+/** Null always means "not reported", never zero. */
+export interface TokenUsage {
+  input: number | null;
+  output: number | null;
+  cacheRead: number | null;
+  cacheWrite: number | null;
+}
+
+export interface ProviderResult {
+  status: "completed" | "failed" | "timed_out";
+  /** Models the provider reports having used. Empty means not reported. */
+  models: string[];
+  /** Totals across all models. */
+  tokens: TokenUsage;
+  /** What the tokens would cost at API prices. An estimate, not a charge. Null means not reported. */
+  estimatedCostUsd: number | null;
+  /** Internal model round trips, not user prompts. Null means not reported. */
+  agentTurns: number | null;
+  /** Wall-clock time measured by AI Arena. */
+  durationMs: number;
+  /** The provider's output, byte for byte. Empty if it printed nothing. */
+  rawOutput: string;
+  error?: string;
+}
+
+/**
+ * Runs one prompt in a fresh session that edits files in the workspace.
+ * Throws ArenaError, without starting a session, if it cannot isolate the agent.
+ */
+export interface Provider {
+  readonly id: string;
+  run(request: ProviderRequest): Promise<ProviderResult>;
+}
+
+export interface TestFailure {
+  test: string;
+  message: string;
+}
+
+export interface GradeResult {
+  /**
+   * "graded" and "timed_out" are the solution's own result. "error" means the grading setup broke, so the attempt
+   * has no score.
+   */
+  status: "graded" | "timed_out" | "error";
+  /** Null when status is "error". Tests that never ran count as not passed. */
+  passed: number | null;
+  /** Always the challenge's testCount, so a solution that fails to import scores 0 / total. */
+  total: number;
+  /** May reveal the grading tests, so it must never be shown to an agent. */
+  failures: TestFailure[];
+  /** What broke, when status is "error". */
+  error?: string;
+}
+
+/** Scores an untrusted solution in isolation. */
+export interface Grader {
+  /** Gets ready to grade. Throws InfrastructureError if it cannot. */
+  prepare(): Promise<void>;
+  /** Grades solution source code. Null means the agent left no solution file. Never throws for a bad solution. */
+  grade(challenge: Challenge, solution: string | null): Promise<GradeResult>;
+}
+
+export interface Attempt {
+  id: string;
+  createdAt: string;
+  challengeId: string;
+  challengeVersion: number;
+  mode: "one-shot";
+  providerId: string;
+  /** As typed by the user. `run.models` holds what was actually used. */
+  requestedModel: string;
+  /** As requested by the user. Null means the model's default. */
+  effort: string | null;
+  prompt: string;
+  /** Prompts the user submitted, always 1 in one-shot mode. Compare `run.agentTurns`. */
+  userPrompts: number;
+  /** Null when the agent left no regular solution file. */
+  solution: string | null;
+  run: ProviderResult;
+  /** Null when not graded. */
+  grade: GradeResult | null;
+}
+
+export interface ResultStore {
+  save(attempt: Attempt): void;
+  list(filter?: { challengeId?: string }): Attempt[];
+}

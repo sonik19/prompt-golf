@@ -1,0 +1,11 @@
+{
+  "id": "latest-render",
+  "title": "Latest render wins",
+  "difficulty": "easy",
+  "version": 1,
+  "language": "python",
+  "entrypoint": "solution.py",
+  "function": "latest_jobs",
+  "description": "task.md",
+  "test_count": 8
+}

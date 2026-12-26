@@ -1,0 +1,140 @@
+import { lstatSync, readFileSync, rmSync } from "node:fs";
+import { basename, join } from "node:path";
+import { createInterface } from "node:readline/promises";
+import type { Challenge } from "../core/challenges.ts";
+import type { Attempt, Grader, Provider, ProviderResult } from "../core/contracts.ts";
+import { ArenaError } from "../core/errors.ts";
+import { createRunFolder, saveAttempt } from "../core/workspace.ts";
+import { formatGrade, gradeExitCode } from "./grade.ts";
+
+export interface RunOptions {
+  model?: string;
+  effort?: string;
+  prompt?: string;
+  promptFile?: string;
+  maxCost: number;
+  timeout: number;
+  grade: boolean;
+}
+
+async function ask(question: string): Promise<string> {
+  const terminal = createInterface({ input: process.stdin, output: process.stderr });
+  try {
+    const cancelled = new Promise<never>((_, reject) => {
+      terminal.once("close", () => reject(new ArenaError("Cancelled")));
+    });
+    return (await Promise.race([terminal.question(question), cancelled])).trim();
+  } finally {
+    terminal.close();
+  }
+}
+
+async function readPrompt({ prompt, promptFile }: RunOptions): Promise<string> {
+  if (prompt !== undefined && promptFile !== undefined) {
+    throw new ArenaError("Use either --prompt or --prompt-file, not both");
+  }
+  if (prompt !== undefined) return prompt;
+  if (promptFile !== undefined) {
+    try {
+      return readFileSync(promptFile, "utf8");
+    } catch (error) {
+      throw new ArenaError(`Cannot read prompt file: ${(error as Error).message}`);
+    }
+  }
+  if (!process.stdin.isTTY) throw new ArenaError("Provide a prompt with --prompt or --prompt-file");
+  return ask("Prompt: ");
+}
+
+async function readModel({ model }: RunOptions): Promise<string> {
+  if (model !== undefined) return model;
+  if (!process.stdin.isTTY) throw new ArenaError("Choose a model with --model");
+  return ask("Model (haiku, sonnet, opus, fable, or a full model name): ");
+}
+
+/** The agent controls this file, so anything but a regular file, such as a symlink, is not read. */
+function readSolution(path: string): string | null {
+  return lstatSync(path, { throwIfNoEntry: false })?.isFile() ? readFileSync(path, "utf8") : null;
+}
+
+const NOT_REPORTED = "not reported";
+
+export function formatAttempt({ run, requestedModel, effort, userPrompts }: Attempt): string {
+  const { input, output, cacheRead, cacheWrite } = run.tokens;
+  const show = (value: number | null) => value?.toLocaleString("en-US") ?? NOT_REPORTED;
+  const cost = run.estimatedCostUsd;
+  const rows: [string, string][] = [
+    ["Status", run.status.replace("_", " ")],
+    ...(run.error ? [["Error", run.error] as [string, string]] : []),
+    ["Model", `${run.models.join(", ") || NOT_REPORTED} (requested: ${requestedModel})`],
+    ["Effort", effort ?? "model default"],
+    ["User prompts", String(userPrompts)],
+    ["Agent turns", show(run.agentTurns)],
+    ["Input tokens", show(input)],
+    ["Output tokens", show(output)],
+    ["Cache read", show(cacheRead)],
+    ["Cache write", show(cacheWrite)],
+    ["Est. API cost", cost === null ? NOT_REPORTED : `$${cost.toFixed(4)} (estimate at API prices, not a subscription charge)`],
+    ["Elapsed", `${(run.durationMs / 1000).toFixed(1)}s`],
+  ];
+  return rows.map(([label, value]) => `${label.padEnd(15)}${value}`).join("\n");
+}
+
+/** Runs and grades one one-shot attempt. Returns the exit code. */
+export async function run(challenge: Challenge, provider: Provider, grader: Grader, options: RunOptions): Promise<number> {
+  const model = await readModel(options);
+  const prompt = await readPrompt(options);
+  if (!prompt.trim()) throw new ArenaError("The prompt is empty");
+
+  // Before the model runs, so that a grading problem cannot waste a paid attempt.
+  if (options.grade) await grader.prepare();
+
+  const { runDir, workspaceDir } = createRunFolder(challenge);
+  const createdAt = new Date().toISOString();
+  console.error(`Running ${challenge.id} with ${model}...`);
+  let result: ProviderResult;
+  try {
+    result = await provider.run({
+      workspaceDir,
+      denyRead: [challenge.graderDir],
+      prompt,
+      model,
+      effort: options.effort,
+      timeoutMs: options.timeout * 60_000,
+      maxCostUsd: options.maxCost,
+    });
+  } catch (error) {
+    rmSync(runDir, { recursive: true, force: true });
+    throw error;
+  }
+
+  const solutionPath = join(workspaceDir, challenge.entrypoint);
+  const solution = readSolution(solutionPath);
+  const attempt: Attempt = {
+    id: basename(runDir),
+    createdAt,
+    challengeId: challenge.id,
+    challengeVersion: challenge.version,
+    mode: "one-shot",
+    providerId: provider.id,
+    requestedModel: model,
+    effort: options.effort ?? null,
+    prompt,
+    userPrompts: 1,
+    solution,
+    run: result,
+    grade: null,
+  };
+  saveAttempt(runDir, attempt);
+
+  const unchanged = solution === readFileSync(join(challenge.dir, challenge.entrypoint), "utf8");
+  console.log(formatAttempt(attempt));
+  console.log(`${"Solution".padEnd(15)}${solution === null ? "missing" : solutionPath}${unchanged ? " (unchanged from the starter)" : ""}`);
+  console.log(`${"Saved in".padEnd(15)}${runDir}${result.rawOutput ? "" : " (no raw result: the provider printed nothing)"}`);
+  if (!options.grade) return result.status === "completed" ? 0 : 1;
+
+  // Whatever the agent left is graded, even if it ran out of time or budget.
+  attempt.grade = await grader.grade(challenge, solution);
+  saveAttempt(runDir, attempt);
+  console.log(formatGrade(attempt.grade));
+  return gradeExitCode(attempt.grade);
+}
