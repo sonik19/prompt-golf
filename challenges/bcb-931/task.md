@@ -1,0 +1,32 @@
+# Count two-letter combinations — Medium
+
+Implement `task_func` in solution.py as its docstring says. Keep the name, the signature and the imports: the tests may replace functions of these modules.
+
+```python
+from collections import defaultdict
+import re
+
+def task_func(word: str) -> dict:
+    """
+    Find the occurrences of each two-letter combination in the sanitized word,
+    where only alphabetic characters are considered.
+
+    Requirements:
+    - collections.defaultdict
+    - re
+    
+    Parameters:
+    word (str): The input string.
+
+    Returns:
+    collections.defaultdict: A dictionary with keys as two-letter combinations and values as their counts in the sanitized word.
+
+    Example:
+    >>> task_func('abcdef')
+    defaultdict(<class 'int'>, {'ab': 1, 'bc': 1, 'cd': 1, 'de': 1, 'ef': 1})
+    >>> task_func('aabbcc')
+    defaultdict(<class 'int'>, {'aa': 1, 'ab': 1, 'bb': 1, 'bc': 1, 'cc': 1})
+    >>> task_func('a1!b@c#d$')
+    defaultdict(<class 'int'>, {'ab': 1, 'bc': 1, 'cd': 1})
+    """
+```

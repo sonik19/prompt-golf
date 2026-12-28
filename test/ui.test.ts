@@ -44,7 +44,7 @@ after(() => {
 test("serves tasks and saved runs, newest first, and counts unreadable ones", async () => {
   const data: any = await (await fetch(`${url}/api/data`)).json();
   assert.deepEqual(data.challenges.map((c: any) => c.id), listChallenges(ROOT).map((c) => c.id));
-  assert.match(data.challenges[0].task, /latest_jobs/);
+  assert.match(data.challenges.find((c: any) => c.id === "latest-render").task, /latest_jobs/);
   assert.deepEqual(data.attempts.map((a: any) => a.id), ["new-1", "old-1"]);
   assert.equal(data.attempts[0].prompt, "<b>my prompt</b>");
   assert.equal(data.attempts[0].run.tokens.cacheRead, null);

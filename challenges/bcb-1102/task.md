@@ -1,0 +1,34 @@
+# Run an R script — Medium
+
+Implement `task_func` in solution.py as its docstring says. Keep the name, the signature and the imports: the tests may replace functions of these modules.
+
+```python
+import subprocess
+import shlex
+from datetime import datetime
+
+def task_func(script_path: str) -> dict:
+    '''
+    Run an R script and return the start time, end time, decoded stdout, and decoded stderr as a dictionary.
+    
+    Requirements:
+    - subprocess
+    - shlex
+    - datetime
+    
+    Parameters:
+    - script_path (str): Path to the R script to be executed.
+    
+    Returns:
+    - dict: A dictionary containing the start time, end time, stdout, and stderr of the script run.
+    
+    Example:
+    >>> task_func("/path/to/script.r")
+    {
+        'Start Time': '2023-09-26 14:30:00',
+        'End Time': '2023-09-26 14:32:00',
+        'Stdout': 'Script output here...',
+        'Stderr': 'Any errors here...'
+    }
+    '''
+```

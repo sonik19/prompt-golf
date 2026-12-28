@@ -87,7 +87,7 @@ test("pushes the pack, and downloads a challenge identical to its files", async 
     const row = tables.challenges!.find((c) => request.url!.includes(`id=eq.${c.id}&`));
     return [200, row ? [{ ...row, challenge_graders: tables.challenge_graders!.find((g) => g.challenge_id === row.id) }] : []];
   });
-  assert.equal(await store.push(ROOT), 13);
+  assert.equal(await store.push(ROOT), listChallenges(ROOT).length);
   assert.ok(tables.challenges!.every((row) => !JSON.stringify(row).includes("import pytest")), "tests must stay out of the public table");
 
   const original = listChallenges(ROOT).find((c) => c.id === "forth")!;

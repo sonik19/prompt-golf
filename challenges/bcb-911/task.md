@@ -1,0 +1,36 @@
+# Product of letters — Medium
+
+Implement `task_func` in solution.py as its docstring says. Keep the name, the signature and the imports: the tests may replace functions of these modules.
+
+```python
+from functools import reduce
+import operator
+import string
+
+def task_func(letters):
+    """
+    Calculate the product of the corresponding numbers for a list of uppercase letters, 
+    where \"A\" corresponds to 1, \"B\" to 2, etc.
+    
+    Parameters:
+    letters (list of str): A list of uppercase letters.
+    
+    Returns:
+    int: The product of the numbers corresponding to the input letters.
+    
+    Requirements:
+    - functools.reduce
+    - operator
+    - string
+    
+    Examples:
+    >>> task_func([\"A\", \"B\", \"C\"])
+    6
+    
+    >>> task_func([\"A\", \"E\", \"I\"])
+    45
+    
+    Note:
+    The function uses a predefined dictionary to map each uppercase letter to its corresponding number.
+    """
+```

@@ -1,0 +1,11 @@
+{
+  "id": "class-nlp-data-processor-2",
+  "title": "Nlp data processor 2",
+  "difficulty": "medium",
+  "version": 1,
+  "language": "python",
+  "entrypoint": "solution.py",
+  "function": "NLPDataProcessor2",
+  "description": "task.md",
+  "test_count": 16
+}

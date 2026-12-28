@@ -1,0 +1,30 @@
+# Average time of errors in logs — Medium
+
+Implement `task_func` in solution.py as its docstring says. Keep the name, the signature and the imports: the tests may replace functions of these modules.
+
+```python
+import re
+from datetime import time
+
+def task_func(logs: list):
+    """
+    Analyze the given list of logs for the occurrence of errors and calculate the average time of occurrence of errors.
+    
+    Parameters:
+    - logs (list): A list of log strings.
+    
+    Returns:
+    - list: A list of times when errors occurred.
+    - time: The average time of occurrence of these errors.
+    
+    Requirements:
+    - re
+    - datetime
+    
+    Example:
+    >>> task_func(['2021-06-15 09:45:00 ERROR: Failed to connect to database',\
+            '2021-06-15 10:15:00 WARNING: Low disk space',\
+            '2021-06-15 10:35:00 INFO: Backup completed successfully'])
+    ([datetime.time(9, 45)], datetime.time(9, 45))
+    """
+```

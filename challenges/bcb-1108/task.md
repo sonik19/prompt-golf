@@ -1,0 +1,28 @@
+# Most common URLs in a list — Medium
+
+Implement `task_func` in solution.py as its docstring says. Keep the name, the signature and the imports: the tests may replace functions of these modules.
+
+```python
+from collections import Counter
+import re
+
+def task_func(result):
+    """
+    Get the most common values associated with the url key in the dictionary list "result."
+
+    Parameters:
+    result (list): A list of dictionaries.
+
+    Returns:
+    dict: A dictionary with the most common values and their counts.
+
+    Requirements:
+    - collections
+    - re
+
+    Example:
+    >>> result = [{"hi": 7, "http://google.com": 0}, {"https://google.com": 0}, {"http://www.cwi.nl": 1}]
+    >>> task_func(result)
+    {0: 2}
+    """
+```

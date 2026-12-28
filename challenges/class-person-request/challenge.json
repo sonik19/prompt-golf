@@ -1,0 +1,11 @@
+{
+  "id": "class-person-request",
+  "title": "Person request",
+  "difficulty": "medium",
+  "version": 1,
+  "language": "python",
+  "entrypoint": "solution.py",
+  "function": "PersonRequest",
+  "description": "task.md",
+  "test_count": 16
+}

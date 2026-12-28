@@ -1,0 +1,11 @@
+{
+  "id": "difference-of-squares",
+  "title": "Difference of Squares",
+  "difficulty": "easy",
+  "version": 1,
+  "language": "python",
+  "entrypoint": "solution.py",
+  "function": "difference_of_squares",
+  "description": "task.md",
+  "test_count": 9
+}

@@ -1,0 +1,11 @@
+{
+  "id": "prime-factors",
+  "title": "Prime Factors",
+  "difficulty": "easy",
+  "version": 1,
+  "language": "python",
+  "entrypoint": "solution.py",
+  "function": "factors",
+  "description": "task.md",
+  "test_count": 12
+}

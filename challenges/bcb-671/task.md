@@ -1,0 +1,30 @@
+# Random JSON files — Medium
+
+Implement `task_func` in solution.py as its docstring says. Keep the name, the signature and the imports: the tests may replace functions of these modules.
+
+```python
+import os
+import random
+import json
+
+def task_func(directory, n):
+    """
+    Create n random files in a directory with json content with the key 'number' and a random integer value between 1 and 100, and then reset the cursor to the beginning of each file.
+
+    Parameters:
+    - directory (str): The directory in which to generate the files.
+    - n (int): The number of files to generate.
+
+    Returns:
+    - directory (str): The directory in which the files were generated.
+
+    Requirements:
+    - os
+    - random
+    - json
+
+    Example:
+    >>> task_func('/path/to/directory', 1)
+    '/path/to/directory'
+    """
+```

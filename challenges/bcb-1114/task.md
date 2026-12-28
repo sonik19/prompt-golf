@@ -1,0 +1,32 @@
+# Salaries by department — Medium
+
+Implement `task_func` in solution.py as its docstring says. Keep the name, the signature and the imports: the tests may replace functions of these modules.
+
+```python
+from collections import defaultdict
+from random import randint
+
+def task_func(dict1):
+    """
+    Create a dictionary of employee data for departments starting with 'EMP$$'. 
+    The keys are department codes and the values are lists of the salaries of employees in that department.
+    
+    Parameters:
+    dict1 (dict): A dictionary with department codes as keys and number of employees as values.
+    
+    Returns:
+    dict: A dictionary with department codes starting with 'EMP$$' as keys and lists of employee salaries as values.
+    
+    Requirements:
+    - collections
+    - random
+    
+    Example:
+    >>> import random
+    >>> random.seed(0)
+    >>> d = {'EMP$$1': 10, 'MAN$$1': 5, 'EMP$$2': 8, 'HR$$1': 7}
+    >>> emp_data = task_func(d)
+    >>> print(emp_data.keys())
+    dict_keys(['EMP$$1', 'EMP$$2'])
+    """
+```

@@ -1,0 +1,11 @@
+{
+  "id": "two-fer",
+  "title": "Two Fer",
+  "difficulty": "easy",
+  "version": 1,
+  "language": "python",
+  "entrypoint": "solution.py",
+  "function": "two_fer",
+  "description": "task.md",
+  "test_count": 3
+}
