@@ -95,7 +95,7 @@ export async function storeAttempt(store: Pick<ResultStore, "save">, attempt: At
     await store.save(attempt);
     return true;
   } catch (error) {
-    console.error(`The result was not uploaded: ${(error as Error).message}\nIt is safe on this computer. Try again with: npm run arena -- upload ${runDir}`);
+    console.error(`The result was not uploaded: ${(error as Error).message}\nIt is safe on this computer. Try again with: arena upload ${runDir}`);
     return false;
   }
 }

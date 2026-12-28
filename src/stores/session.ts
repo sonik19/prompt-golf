@@ -89,7 +89,7 @@ export class Session {
   /** A working login, renewed if needed. Throws if the user has to sign in. */
   async current(): Promise<{ accessToken: string; name: string }> {
     const saved = this.read();
-    if (!saved) throw new ArenaError("Sign in first: npm run arena -- login");
+    if (!saved) throw new ArenaError("Sign in first: arena login");
     const fresh = ({ expiresAt }: SavedSession) => expiresAt - MARGIN_S > Date.now() / 1000;
     if (fresh(saved)) return saved;
     const renewed = await this.requestToken("refresh_token", { refresh_token: saved.refreshToken });
@@ -97,7 +97,7 @@ export class Session {
     // Each refresh token works once, so a run at the same time may have used this one and saved the next.
     const latest = this.read();
     if (latest && fresh(latest)) return latest;
-    throw new ArenaError("Your sign-in has expired. Sign in again: npm run arena -- login");
+    throw new ArenaError("Your sign-in has expired. Sign in again: arena login");
   }
 
   /** Signs in with GitHub in the browser, which then returns to a one-time address on this computer. Returns the user's name. */

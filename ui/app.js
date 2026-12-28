@@ -394,7 +394,7 @@ function filterByModel(attempts) {
 }
 
 /** Shown to a signed-in player with no results, who may only be signed in here. */
-const signInHint = () => (account ? " To see your runs here, sign in on the command line too: npm run arena -- login" : "");
+const signInHint = () => (account ? " To see your runs here, sign in on the command line too: arena login" : "");
 
 function submissionsPage() {
   if (data.attempts.length === 0) {
@@ -515,7 +515,7 @@ function latestBoard(latest) {
 const quote = (text) => `'${text.replaceAll("'", `'\\''`)}'`;
 
 function composer(challenge) {
-  const command = () => [`npm run arena -- run ${challenge.id}`, `--provider ${draft.provider}`, `--harness ${draft.harness}`,
+  const command = () => [`arena run ${challenge.id}`, `--provider ${draft.provider}`, `--harness ${draft.harness}`,
     `--model ${draft.model}`, `--effort ${draft.effort}`, `--prompt ${quote(draft.prompt)}`].join(" \\\n  ");
   const preview = el("pre", { class: "wrap", tabindex: "0" });
   const hint = el("p", { class: "sm muted" });

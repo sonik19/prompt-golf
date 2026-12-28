@@ -37,9 +37,9 @@ To install the `arena` command, or update it later:
 curl -fsSL https://raw.githubusercontent.com/sonik19/prompt-golf/main/install.sh | sh
 ```
 
-It needs no `sudo`: the app goes in `~/.local/share/ai-arena`, with a link at `~/.local/bin/arena`. Delete those two to uninstall; your login and runs stay in `~/.arena`. In a checkout, `./install.sh` installs that copy instead, without its `.env`. Then use `arena` wherever this page or the app says `npm run arena --`, for example `arena login`.
+It needs no `sudo`: the app goes in `~/.local/share/ai-arena`, with a link at `~/.local/bin/arena`. Delete those two to uninstall; your login and runs stay in `~/.arena`. In a checkout, `./install.sh` installs that copy instead, without its `.env`. Then run it from any folder, for example `arena login`. The app shows commands in this form.
 
-To work from a checkout without installing:
+To work from a checkout without installing, use `npm run arena --` in its folder wherever this page or the app says `arena`:
 
 ```bash
 npm install
@@ -59,7 +59,7 @@ Challenges and results are stored in Supabase. `login` signs you in with GitHub 
 
 Leave out `--model` or `--prompt` to be asked for them, or use `--prompt-file`. `--provider` is the service behind the model and `--harness` the agent tool that runs it; the choices are `anthropic` with `claude-code` (the default) and `openai` with `codex`. Give either one and the other follows. Set the reasoning effort with `--effort low|medium|high|xhigh|max`; it is saved with the run. The prompt is sent exactly as written, so it has to point the model at `task.md`.
 
-Each run is one fresh agent session. Its result is saved to your account, and its files stay in a new folder under `~/.arena/runs/`. If the upload fails, the run is not lost: `npm run arena -- upload <folder>` tries again. The folder holds:
+Each run is one fresh agent session. Its result is saved to your account, and its files stay in a new folder under `~/.arena/runs/`. If the upload fails, the run is not lost: `arena upload <folder>` tries again. The folder holds:
 
 - `workspace/` is all the agent sees, and starts with only `task.md` and `solution.py`.
 - `run.json` holds your prompt, the solution, the test results and the metrics: actual model, tokens, estimated cost, elapsed time, user prompts and agent turns. `null` means the harness did not report a value.
