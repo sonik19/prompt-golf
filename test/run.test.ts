@@ -177,6 +177,7 @@ test("accepts only a harness and provider that work together, and fills in the o
 
 test("refuses a cost limit the harness cannot enforce", async () => {
   const grader = { prepare: () => assert.fail("must not get this far"), grade: () => assert.fail("must not get this far") };
+  const store = { save: () => assert.fail("must not get this far") };
   const options = { harness: "codex", model: "gpt-6-luna", prompt: "p", maxCost: 1, timeout: 1, grade: true };
-  await assert.rejects(run(loadChallenge(ROOT, "latest-render"), grader, options), /--max-cost would have no effect/);
+  await assert.rejects(run(loadChallenge(ROOT, "latest-render"), grader, options, store), /--max-cost would have no effect/);
 });

@@ -98,6 +98,16 @@ export function listChallenges(root: string): Challenge[] {
     );
 }
 
+/** What anyone may see. Leaves out the private grader. */
+export type PublicChallenge = Pick<Challenge, "id" | "title" | "difficulty" | "version" | "language" | "testCount"> & { task: string };
+
+export function publicChallenges(root: string): PublicChallenge[] {
+  return listChallenges(root).map((challenge) => {
+    const { id, title, difficulty, version, language, testCount } = challenge;
+    return { id, title, difficulty, version, language, testCount, task: readTask(challenge) };
+  });
+}
+
 export function readTask(challenge: Challenge): string {
   return readFileSync(join(challenge.dir, challenge.description), "utf8");
 }

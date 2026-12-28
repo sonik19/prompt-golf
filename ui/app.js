@@ -1,8 +1,7 @@
 // Text is only ever added as text nodes, never as HTML, because prompts and solutions are untrusted.
-import { acceptance, players, upcomingChallenges } from "./mock.js";
+import { account, loadData } from "./data.js";
 
 const main = document.querySelector("#main");
-const demoSwitch = document.querySelector("#demo");
 const PROVIDERS = { anthropic: "Anthropic", openai: "OpenAI" };
 const HARNESSES = { "claude-code": "Claude Code", codex: "Codex" };
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
@@ -14,7 +13,6 @@ const CHOICES = {
 const MODELS = Object.values(CHOICES).flatMap(({ models }) => models);
 
 let data;
-let showDemo = localStorage.getItem("demo") !== "off";
 let order = "best";
 let modelFilter = "";
 let board = "";
@@ -47,7 +45,6 @@ function svg(viewBox, className, shapes) {
 
 const card = (...children) => el("section", { class: "card" }, ...children);
 const muted = (text) => el("span", { class: "muted" }, text);
-const demoTag = () => el("span", { class: "tag" }, "Demo");
 
 function select(label, value, options, onchange) {
   const node = el("select", { "aria-label": label, onchange: (event) => onchange(event.target.value) },
@@ -78,6 +75,32 @@ function copyButton(text, label = "Copy") {
     setTimeout(() => { button.textContent = label; }, 1500);
   });
   return button;
+}
+
+const signedOut = () => account !== null && account.user === null;
+
+function signInButton() {
+  const button = el("button", { type: "button", class: "primary" }, "Sign in with GitHub");
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    try {
+      await account.signIn();
+    } catch {
+      account.error = "Couldn't reach GitHub sign-in. Try again.";
+      render();
+    }
+  });
+  return button;
+}
+
+/** What to say where there are no results: they are private, so a signed-out visitor cannot tell if there are any. */
+const noResults = (text) => el("p", { class: "muted" }, signedOut() ? "Results are private. Sign in to see yours." : text);
+
+const initial = () => (account?.user ? account.user.name[0] : "Y");
+
+function accountArea() {
+  if (signedOut()) return signInButton();
+  return el("a", { class: "avatar you", href: "#/profile", "aria-label": account ? `Your profile, ${account.user.name}` : "Your profile" }, initial());
 }
 
 /** Renders the small part of Markdown that task files use. */
@@ -149,7 +172,7 @@ function verdict(attempt) {
 }
 const tests = ({ grade }) => (grade && grade.passed !== null ? `${grade.passed}/${grade.total}` : "–");
 
-/** Your real results in the same shape as the demo players. */
+/** Your best correct run per challenge: [model, effort, estimated cost in USD, seconds]. */
 function me() {
   const best = {};
   for (const { id } of data.challenges) {
@@ -158,7 +181,6 @@ function me() {
   }
   return { name: "You", me: true, best };
 }
-const everyone = () => [me(), ...(showDemo ? players : [])];
 
 // --- Pages ---
 
@@ -188,7 +210,7 @@ function progressCard() {
 }
 
 function rankings(challengeId) {
-  return everyone()
+  return [me()]
     .map((player) => {
       const results = challengeId ? [player.best[challengeId]].filter(Boolean) : Object.values(player.best);
       const used = results.map(([model]) => model);
@@ -201,7 +223,7 @@ function rankings(challengeId) {
 
 function leaderboard(challengeId, limit = Infinity) {
   const rows = rankings(challengeId).map((row, i) => ({ ...row, rank: i + 1 }));
-  if (rows.length === 0) return el("p", { class: "muted" }, "Nobody has solved this yet.");
+  if (rows.length === 0) return noResults("You haven't solved this yet.");
   const columns = [
     ["Rank", (p) => p.rank],
     ["Player", (p) => el("span", { class: "player" },
@@ -216,25 +238,20 @@ function leaderboard(challengeId, limit = Infinity) {
   return table(columns, rows.slice(0, limit), (p) => (p.me ? { class: "me" } : {}));
 }
 
-const demoNote = () => showDemo && el("p", { class: "note" }, "The other players are invented demo data. Only your row is real.");
-
 function challengesPage() {
-  const rows = [...data.challenges, ...(showDemo ? upcomingChallenges : [])].filter((c) =>
+  const rows = data.challenges.filter((c) =>
     c.title.toLowerCase().includes(filter.text.toLowerCase()) && (!filter.difficulty || c.difficulty === filter.difficulty));
-  const record = (id) => rankings(id)[0]?.cost;
   const columns = [
-    ["Status", (c) => (c.id ? solvedMark(c.id) : muted("–"))],
-    ["Challenge", (c) => (c.id ? el("a", { href: `#/challenge/${c.id}` }, c.title) : [c.title, " ", demoTag()]), "title"],
+    ["Status", (c) => solvedMark(c.id)],
+    ["Challenge", (c) => el("a", { href: `#/challenge/${c.id}` }, c.title), "title"],
     ["Difficulty", (c) => level(c.difficulty)],
-    ...(showDemo ? [["Acceptance (demo)", (c) => { const a = c.acceptance ?? acceptance[c.id]; return a === undefined ? "–" : `${a.toFixed(1)}%`; }, "num"]] : []),
-    ["Your best", (c) => { const best = c.id && bestFor(c.id); return best ? cost(best.run.estimatedCostUsd) : "–"; }, "num"],
-    ...(showDemo ? [["Record (demo)", (c) => (c.id && record(c.id) !== undefined ? cost(record(c.id)) : "–"), "num"]] : []),
+    ["Your best", (c) => { const best = bestFor(c.id); return best ? cost(best.run.estimatedCostUsd) : "–"; }, "num"],
   ];
   const list = el("div", {});
   const search = el("input", { type: "search", placeholder: "Search challenges", "aria-label": "Search challenges", value: filter.text,
     oninput: (event) => { filter.text = event.target.value; render(); const next = document.querySelector("input[type=search]"); next.focus(); next.setSelectionRange(filter.text.length, filter.text.length); } });
   list.append(rows.length
-    ? table(columns, rows, (c) => (c.id ? opens(`#/challenge/${c.id}`) : { class: "locked" }))
+    ? table(columns, rows, (c) => opens(`#/challenge/${c.id}`))
     : el("p", { class: "muted" }, "No challenges match."));
 
   return el("div", { class: "stack" },
@@ -243,8 +260,10 @@ function challengesPage() {
       card(el("div", { class: "row" }, search,
         select("Difficulty", filter.difficulty, [["", "All difficulties"], ["easy", "Easy"], ["medium", "Medium"], ["hard", "Hard"]], (v) => { filter.difficulty = v; render(); })), el("br"), list),
       el("div", { class: "stack" }, progressCard(),
-        card(el("div", { class: "row apart" }, el("h2", {}, showDemo ? "Top players (demo)" : "Leaderboard"), el("a", { href: "#/leaderboard" }, "See all")), el("br"),
-          el("div", { class: "levels" }, rankings("").slice(0, 5).map((p, i) => el("div", {}, el("span", {}, `${i + 1}. ${p.name}`), cost(p.cost))))))));
+        card(el("div", { class: "row apart" }, el("h2", {}, "Leaderboard"), el("a", { href: "#/leaderboard" }, "See all")), el("br"),
+          rankings("").length
+            ? el("div", { class: "levels" }, rankings("").slice(0, 5).map((p, i) => el("div", {}, el("span", {}, `${i + 1}. ${p.name}`), cost(p.cost))))
+            : noResults("You haven't solved a challenge yet.")))));
 }
 
 function submissions(attempts, challengeId) {
@@ -256,7 +275,9 @@ function submissions(attempts, challengeId) {
   if (order === "best") rows.sort((a, b) => position(a) - position(b) || byRank(a, b));
 
   if (attempts.length === 0) {
-    return el("div", { class: "stack" }, el("p", {}, "No submissions yet. Write a prompt and run the command to make your first one."));
+    return el("div", { class: "stack" }, noResults(account
+      ? "No submissions yet. To see your runs here, sign in on the command line too: npm run arena -- login"
+      : "No submissions yet. Write a prompt and run the command to make your first one."));
   }
   const columns = [
     ["Result", (a) => el("a", { href: `#/run/${a.id}` }, verdict(a))],
@@ -348,7 +369,7 @@ function challengePage(id, tab = "description") {
       markdown(challenge.task))],
     submissions: [`Submissions (${attempts.length})`, () => submissions(attempts, id)],
     compare: ["Compare models", () => comparison(attempts)],
-    leaderboard: ["Leaderboard", () => el("div", { class: "stack" }, demoNote(), leaderboard(id))],
+    leaderboard: ["Leaderboard", () => leaderboard(id)],
   };
   const current = Object.hasOwn(tabs, tab) ? tab : "description";
   return el("div", { class: "workspace" },
@@ -362,18 +383,22 @@ function challengePage(id, tab = "description") {
 function leaderboardPage() {
   return el("div", { class: "stack" },
     el("div", {}, el("h1", {}, "Leaderboard"), el("p", { class: "muted" }, "Most challenges solved, then the lowest total cost of each player's best correct runs.")),
-    demoNote(),
     card(el("div", { class: "row" }, select("Challenge", board, [["", "All challenges"], ...data.challenges.map((c) => [c.id, c.title])], (v) => { board = v; render(); })), el("br"), leaderboard(board)));
 }
 
 function profilePage() {
+  if (signedOut()) {
+    return card(el("h1", {}, "Your profile"), el("br"), el("p", { class: "muted" }, "Sign in to see your results and progress. Other players can't see them."), el("br"), signInButton());
+  }
   const graded = data.attempts.filter((a) => a.grade && a.grade.passed !== null);
   const models = [...new Set(graded.map(modelOf))].sort();
   const costs = (list) => list.map((a) => a.run.estimatedCostUsd).filter((c) => c !== null);
   const rate = (list) => (list.length ? `${Math.round((100 * list.filter(isSolved).length) / list.length)}%` : "–");
   return el("div", { class: "stack" },
-    el("div", { class: "row" }, el("span", { class: "avatar you big", "aria-hidden": "true" }, "Y"),
-      el("div", {}, el("h1", {}, "Your profile"), el("p", { class: "muted" }, "Everything here comes from the runs saved on this computer."))),
+    el("div", { class: "row" }, el("span", { class: "avatar you big", "aria-hidden": "true" }, initial()),
+      el("div", {}, el("h1", {}, account ? account.user.name : "Your profile"),
+        el("p", { class: "muted" }, account ? "Signed in with GitHub. Other players can't see your results." : "Everything here comes from your saved runs.")),
+      account && el("button", { type: "button", onclick: async () => { await account.signOut(); load(); } }, "Sign out")),
     el("div", { class: "columns" },
       el("div", { class: "stack" },
         card(el("h2", {}, "Overview"), el("dl", { class: "stats" }, [
@@ -393,8 +418,6 @@ function runPage(id) {
   const attempt = data.attempts.find((a) => a.id === id);
   if (!attempt) return missing("This submission doesn't exist.");
   const { run, grade } = attempt;
-  const rivals = showDemo ? players.map((p) => p.best[attempt.challengeId]).filter(Boolean) : [];
-  const beaten = rivals.filter((r) => r[2] > run.estimatedCostUsd).length;
   const facts = [
     ["Run status", { completed: "Completed", failed: "Failed", timed_out: "Timed out" }[run.status] ?? run.status],
     ["Model used", run.models.join(", ") || NONE], ["Model requested", attempt.requestedModel],
@@ -408,8 +431,7 @@ function runPage(id) {
     el("p", {}, el("a", { href: `#/challenge/${attempt.challengeId}/submissions` }, `← ${titleOf(attempt.challengeId)}`)),
     card(el("h1", {}, "Submission"),
       run.error && el("p", { class: "bad" }, run.error), el("br"), keyStats(attempt), el("br"),
-      el("p", { class: "muted small" }, "Cost is an estimate at API prices, not a subscription charge.",
-        isSolved(attempt) && run.estimatedCostUsd !== null && rivals.length > 0 && ` Cheaper than ${beaten} of ${rivals.length} demo players.`)),
+      el("p", { class: "muted small" }, "Cost is an estimate at API prices, not a subscription charge.")),
     grade?.failures.length ? card(el("h2", {}, "What failed"), el("ul", { class: "failures" }, grade.failures.map((f) => el("li", {}, el("code", {}, f.test), el("br"), muted(f.message))))) : null,
     grade?.error && card(el("h2", {}, "Grading error"), el("pre", { class: "wrap" }, grade.error)),
     card(el("div", { class: "row apart" }, el("h2", {}, "Initial prompt"), copyButton(() => attempt.prompt)), el("br"), el("pre", { class: "wrap" }, attempt.prompt)),
@@ -436,33 +458,27 @@ function render() {
   const section = { challenge: "", run: "submissions" }[kind] ?? kind;
   document.querySelector("#nav").replaceChildren(...[["", "Challenges"], ["submissions", "Submissions"], ["leaderboard", "Leaderboard"]].map(([key, label]) =>
     el("a", { href: `#/${key}`, "aria-current": key === section ? "page" : undefined }, label)));
-  demoSwitch.setAttribute("aria-checked", showDemo);
+  document.querySelector("#account").replaceChildren(accountArea());
   main.classList.toggle("wide", kind === "challenge");
   main.replaceChildren(Object.hasOwn(pages, kind) ? pages[kind]() : missing("This page doesn't exist."));
+  if (account?.error) main.prepend(el("p", { class: "bad notice", role: "alert" }, account.error));
 }
 
 async function load() {
   try {
-    const response = await fetch("/api/data");
-    if (!response.ok) throw new Error(await response.text());
-    data = await response.json();
+    data = await loadData();
   } catch (error) {
-    return main.replaceChildren(card(el("h1", {}, "Couldn't load your results"),
-      el("p", {}, error instanceof TypeError ? "The server isn't responding. Start it again with: npm run arena -- ui" : error.message)));
+    return main.replaceChildren(card(el("h1", {}, "Couldn't load the challenges"), el("p", {}, error.message)));
   }
   render();
 }
 
 window.addEventListener("hashchange", () => {
   if (!data) return;
+  if (account) account.error = null;
   render();
   main.focus({ preventScroll: true });
   scrollTo(0, 0);
 });
 document.querySelector("#refresh").addEventListener("click", load);
-demoSwitch.addEventListener("click", () => {
-  showDemo = !showDemo;
-  localStorage.setItem("demo", showDemo ? "on" : "off");
-  if (data) render();
-});
 load();

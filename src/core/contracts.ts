@@ -1,5 +1,5 @@
 // The three seams of the system. Implementations arrive in later stages; see docs/architecture.md.
-import type { Challenge } from "./challenges.ts";
+import type { Challenge, PublicChallenge } from "./challenges.ts";
 
 export interface HarnessRequest {
   /** Disposable directory holding only the challenge's public files. */
@@ -105,7 +105,16 @@ export interface Attempt {
   grade: GradeResult | null;
 }
 
+/** An attempt without its raw output, which is large and fetched on its own. */
+export type SavedAttempt = Omit<Attempt, "run"> & { run: Omit<Attempt["run"], "rawOutput">; hasRawResult: boolean };
+
+/** Where challenges are listed and results are kept. */
 export interface ResultStore {
-  save(attempt: Attempt): void;
-  list(filter?: { challengeId?: string }): Attempt[];
+  /** Easiest first. */
+  challenges(): Promise<PublicChallenge[]>;
+  save(attempt: Attempt): Promise<void>;
+  /** Newest first. Also counts the ones that could not be read. */
+  list(): Promise<{ attempts: SavedAttempt[]; unreadable: number }>;
+  /** The harness's untouched output, or null if there is none. */
+  rawResult(id: string): Promise<string | null>;
 }

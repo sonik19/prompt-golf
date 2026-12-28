@@ -2,7 +2,8 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFile
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Challenge } from "./challenges.ts";
-import type { Attempt } from "./contracts.ts";
+import type { Attempt, SavedAttempt } from "./contracts.ts";
+import { ArenaError } from "./errors.ts";
 
 /** Under home rather than the system temp folder, because the sandbox hides home, and so earlier runs, from the agent. */
 export const RUNS_DIR = join(homedir(), ".arena", "runs");
@@ -33,12 +34,20 @@ export function saveAttempt(runDir: string, attempt: Attempt): void {
   if (rawOutput) writeFileSync(join(runDir, "raw-result.json"), rawOutput);
 }
 
-/** An attempt as stored in `run.json`, which leaves the raw output to its own file. */
-export type SavedAttempt = Omit<Attempt, "run"> & { run: Omit<Attempt["run"], "rawOutput">; hasRawResult: boolean };
-
 /** Early runs recorded only `providerId`, which held the harness. All of them used Anthropic's models. */
 function origin(saved: { provider?: string; harness?: string; providerId?: string }) {
   return { provider: saved.provider ?? "anthropic", harness: saved.harness ?? saved.providerId ?? "unknown" };
+}
+
+/** Reads one run folder back in full. */
+export function loadAttempt(runDir: string): Attempt {
+  try {
+    const saved = JSON.parse(readFileSync(join(runDir, "run.json"), "utf8"));
+    const raw = join(runDir, "raw-result.json");
+    return { ...saved, ...origin(saved), run: { ...saved.run, rawOutput: existsSync(raw) ? readFileSync(raw, "utf8") : "" } };
+  } catch (error) {
+    throw new ArenaError(`Cannot read a run from ${runDir}: ${(error as Error).message}`);
+  }
 }
 
 /** Reads every saved run, newest first. Folders without a readable `run.json`, such as a run in progress, are counted. */
