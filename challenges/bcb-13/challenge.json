@@ -1,0 +1,11 @@
+{
+  "id": "bcb-13",
+  "title": "Download from FTP with wget",
+  "difficulty": "hard",
+  "version": 1,
+  "language": "python",
+  "entrypoint": "solution.py",
+  "function": "task_func",
+  "description": "task.md",
+  "test_count": 5
+}

@@ -1,0 +1,11 @@
+{
+  "id": "bcb-1090",
+  "title": "Word counts from string dictionaries",
+  "difficulty": "medium",
+  "version": 1,
+  "language": "python",
+  "entrypoint": "solution.py",
+  "function": "task_func",
+  "description": "task.md",
+  "test_count": 8
+}

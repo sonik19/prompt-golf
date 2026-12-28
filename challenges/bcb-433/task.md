@@ -1,0 +1,38 @@
+# Check an HMAC signature — Medium
+
+Implement `task_func` in solution.py as its docstring says. Keep the name, the signature and the imports: the tests may replace functions of these modules.
+
+```python
+import base64
+import hashlib
+import hmac
+import binascii
+
+def task_func(s, signature, secret_key):
+    """
+    Validates the HMAC SHA-1 signature of a base64-encoded message against a provided signature using a specified secret key.
+    This function first decodes the base64-encoded message, then computes its HMAC SHA-1 hash using the provided secret key,
+    and finally compares this computed hash with the provided signature.
+
+    Parameters:
+    s (str): The base64-encoded message to validate.
+    signature (str): The HMAC SHA-1 signature to compare against.
+    secret_key (str): The secret key used to compute the HMAC SHA-1 hash.
+
+    Returns:
+    bool: Returns True if the provided signature matches the computed signature, False otherwise.
+
+    Requirements:
+    - base64
+    - hashlib
+    - hmac
+    - binascii
+
+    Examples:
+    >>> task_func('SGVsbG8gV29ybGQ=', 'c47c23299efca3c220f4c19a5f2e4ced14729322', 'my_secret_key')
+    True
+
+    >>> task_func('SGVsbG8gV29ybGQ=', 'incorrect_signature', 'my_secret_key')
+    False
+    """
+```

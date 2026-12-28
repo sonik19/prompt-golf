@@ -1,0 +1,39 @@
+# Log metrics with a timestamp — Medium
+
+Implement `task_func` in solution.py as its docstring says. Keep the name, the signature and the imports: the tests may replace functions of these modules.
+
+```python
+import os
+from datetime import datetime
+
+# Constants
+LOG_DIR = './logs'
+
+def task_func(metrics, filename, log_dir=LOG_DIR):
+    """
+    This function writes a dictionary of metrics to a specified log file, appending a timestamp to each entry.
+    
+    Parameters:
+    - metrics (dict): A dictionary containing metric names as keys and their corresponding values.
+    - filename (str): The name of the file to which the metrics will be logged.
+    - log_dir (str, optional): The directory where the log file is stored. Default is './logs'.
+    
+    Returns:
+    - bool: True if the metrics were successfully written to the file, False otherwise.
+    
+    Requirements:
+    - os
+    - datetime
+    
+    Examples:
+    >>> metrics = {'accuracy': 0.98, 'loss': 0.05}
+    >>> task_func(metrics, 'metrics.log')
+    An error occurred: [Errno 2] No such file or directory: './logs/metrics.log'
+    False
+    
+    >>> metrics = {'precision': 0.75, 'recall': 0.80}
+    >>> task_func(metrics, 'evaluation.log')
+    An error occurred: [Errno 2] No such file or directory: './logs/evaluation.log'
+    False
+    """
+```

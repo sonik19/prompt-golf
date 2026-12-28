@@ -1,6 +1,6 @@
 # Arena · Starter challenge pack v1
 
-Thirteen deterministic Python challenges: three originals for the first livestream, and ten adapted from [Exercism](https://github.com/exercism/python) (MIT, see [the notices](THIRD_PARTY_NOTICES.md)). No answers are bundled, but the Exercism tests and solutions are public, so a model may have seen them. Prefer the originals for ranked contests.
+479 Python challenges: three originals for the first livestream, 127 adapted from [Exercism](https://github.com/exercism/python), 82 from [ClassEval](https://huggingface.co/datasets/FudanSELab/ClassEval) and 267 from [BigCodeBench](https://huggingface.co/datasets/bigcode/bigcodebench) (see [the notices](THIRD_PARTY_NOTICES.md) for licences). No answers are bundled, but the tests and solutions of the adapted ones are public, so a model may have seen them. Prefer the originals for ranked contests.
 
 Each `challenges/<id>/` contains the public task specification, metadata and a starter solution.py. Copy only that folder into a new agent workspace. Keep `grader/<id>/` outside that workspace; these tests are private to the host during the stream (not truly hidden from a person who downloaded this archive). Do not reveal test files to the agent or mount them into the agent's container. The long-term public competition needs independent server verification.
 
@@ -20,10 +20,18 @@ One test case = one point. Score = passed / total. Rank by score, then total est
 * The discount engine — Medium, 12 cases.
 * Plan under pressure — Hard, 12 cases.
 
-Adapted from Exercism:
+Adapted from Exercism, with rewritten task texts:
 
 * Medium: Bowling score (31 cases), Connect the sides (12), Domino chain (13), Best poker hand (37), IOU ledger API (9), Two buckets (11).
 * Hard: Bookshop bundles (20), Tiny Forth (54), Reactive cells (14), Go game parser (23).
+
+Converted by a script:
+
+* Exercism (117): small, clear tasks. The id is the exercise's name, such as `zebra-puzzle`.
+* ClassEval (82): write a whole class. Ids start with `class-`.
+* BigCodeBench (267): one function that uses Python's standard library, often with files or mocked services. Ids are `bcb-<number>`.
+
+For each of these, the original reference solution passed every test three times in the grading container, and the empty starter file passed none. Tasks that failed this check, or were close to the time limit, were left out. The task texts are mostly the originals and have not been reviewed one by one, so some may be less precise than the others. Difficulty comes from Exercism's own rating and BigCodeBench's "hard" subset; ClassEval has none, so all of its tasks are medium.
 
 Use two different prompts with identical model/settings first to demonstrate prompt skill, or hold the prompt constant and compare models to demonstrate model efficiency.
 

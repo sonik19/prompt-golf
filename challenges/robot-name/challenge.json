@@ -1,0 +1,11 @@
+{
+  "id": "robot-name",
+  "title": "Robot Name",
+  "difficulty": "easy",
+  "version": 1,
+  "language": "python",
+  "entrypoint": "solution.py",
+  "function": "Robot",
+  "description": "task.md",
+  "test_count": 4
+}

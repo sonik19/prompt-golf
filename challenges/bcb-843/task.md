@@ -1,0 +1,39 @@
+# Random sentences — Medium
+
+Implement `task_func` in solution.py as its docstring says. Keep the name, the signature and the imports: the tests may replace functions of these modules.
+
+```python
+import random
+import re
+
+# Constants
+WORD_LIST = ["sample", "text", "contains", "several", "words", "including"]
+
+def task_func(n_sentences):
+    """
+    Generate a string of random sentences using a predefined word list. 
+    Each sentence is guaranteed to have one period at the end, and no period within the sentence.
+    The generated sentences will be concatenated into a single string, 
+    with all letters in lowercase and all non-alphanumeric characters except spaces removed.
+
+    Parameters:
+    - n_sentences (int): The number of sentences to generate.
+
+    Returns:
+    - str: A string containing the generated sentences in lowercase 
+         with non-alphanumeric characters removed (except for single periods ending sentences).
+    
+    Requirements:
+    - random
+    - re
+    
+    Example:
+    >>> random.seed(42)
+    >>> result = task_func(2)
+    >>> print(result)
+    sample sample including contains text text text including sample including. words sample words several sample sample sample text text words.
+    
+    Note: 
+    - The actual output will vary due to the randomness of sentence generation.
+    """
+```

@@ -7,25 +7,28 @@ import { listChallenges, loadChallenge, readTask } from "../src/core/challenges.
 
 const ROOT = join(import.meta.dirname, "..");
 
-/** Copies the real pack, then overrides fields in latest-render's metadata. */
+/** Copies latest-render, then overrides fields in its metadata. */
 function packWith(t: TestContext, changes: Record<string, unknown>): string {
   const root = mkdtempSync(join(tmpdir(), "arena-test-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  for (const dir of ["challenges", "grader"]) cpSync(join(ROOT, dir), join(root, dir), { recursive: true });
+  for (const dir of ["challenges/latest-render", "grader/latest-render"]) cpSync(join(ROOT, dir), join(root, dir), { recursive: true });
   const file = join(root, "challenges/latest-render/challenge.json");
   writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), ...changes }));
   return root;
 }
 
 test("loads the bundled pack, easiest first", () => {
-  assert.deepEqual(
-    listChallenges(ROOT).map((c) => [c.id, c.testCount]),
-    [
-      ["latest-render", 8],
-      ["bowling", 31], ["connect", 12], ["discount-engine", 12], ["dominoes", 13], ["poker", 37], ["rest-api", 9], ["two-bucket", 11],
-      ["book-store", 20], ["forth", 54], ["plan-under-pressure", 12], ["react", 14], ["sgf-parsing", 23],
-    ],
-  );
+  const pack = listChallenges(ROOT);
+  const levels = pack.map((c) => ["easy", "medium", "hard"].indexOf(c.difficulty));
+  assert.deepEqual(levels, levels.toSorted());
+  assert.equal(new Set(pack.map((c) => c.title.toLowerCase())).size, pack.length, "titles must be unique");
+
+  const handmade = [
+    ["latest-render", 8],
+    ["bowling", 31], ["connect", 12], ["discount-engine", 12], ["dominoes", 13], ["poker", 37], ["rest-api", 9], ["two-bucket", 11],
+    ["book-store", 20], ["forth", 54], ["plan-under-pressure", 12], ["react", 14], ["sgf-parsing", 23],
+  ] as const;
+  for (const [id, tests] of handmade) assert.equal(pack.find((c) => c.id === id)?.testCount, tests, id);
 });
 
 test("reads the task text", () => {

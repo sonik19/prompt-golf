@@ -1,0 +1,11 @@
+{
+  "id": "split-second-stopwatch",
+  "title": "Split-Second Stopwatch",
+  "difficulty": "medium",
+  "version": 1,
+  "language": "python",
+  "entrypoint": "solution.py",
+  "function": "Stopwatch",
+  "description": "task.md",
+  "test_count": 30
+}

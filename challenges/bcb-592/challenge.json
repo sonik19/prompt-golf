@@ -1,0 +1,11 @@
+{
+  "id": "bcb-592",
+  "title": "Sensor data in a CSV",
+  "difficulty": "hard",
+  "version": 1,
+  "language": "python",
+  "entrypoint": "solution.py",
+  "function": "task_func",
+  "description": "task.md",
+  "test_count": 5
+}
