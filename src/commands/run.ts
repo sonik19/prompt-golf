@@ -1,9 +1,11 @@
-import { lstatSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import type { Challenge } from "../core/challenges.ts";
-import type { Attempt, Grader, HarnessResult } from "../core/contracts.ts";
+import type { Attempt, Grader, HarnessResult, ResultStore } from "../core/contracts.ts";
 import { ArenaError } from "../core/errors.ts";
+import { SESSION_FILE } from "../stores/session.ts";
+import { ENV_FILE } from "../stores/supabase.ts";
 import { selectHarness } from "../harnesses/index.ts";
 import { createRunFolder, saveAttempt } from "../core/workspace.ts";
 import { formatGrade, gradeExitCode } from "./grade.ts";
@@ -87,8 +89,19 @@ export function formatAttempt({ run, provider, harness, requestedModel, effort, 
   return rows.map(([label, value]) => `${label.padEnd(15)}${value}`).join("\n");
 }
 
-/** Runs and grades one one-shot attempt. Returns the exit code. */
-export async function run(challenge: Challenge, grader: Grader, options: RunOptions): Promise<number> {
+/** The run was paid for, so a failed upload is reported and never loses it. Returns whether it was stored. */
+export async function storeAttempt(store: Pick<ResultStore, "save">, attempt: Attempt, runDir: string): Promise<boolean> {
+  try {
+    await store.save(attempt);
+    return true;
+  } catch (error) {
+    console.error(`The result was not uploaded: ${(error as Error).message}\nIt is safe on this computer. Try again with: npm run arena -- upload ${runDir}`);
+    return false;
+  }
+}
+
+/** Runs, grades and stores one one-shot attempt. Returns the exit code. */
+export async function run(challenge: Challenge, grader: Grader, options: RunOptions, store: Pick<ResultStore, "save">): Promise<number> {
   const { harness, provider } = selectHarness(options.harness, options.provider);
   if (options.maxCost !== undefined && !harness.limitsCost) {
     throw new ArenaError(`Harness "${harness.id}" cannot stop at a cost, so --max-cost would have no effect. Use --timeout instead.`);
@@ -107,7 +120,7 @@ export async function run(challenge: Challenge, grader: Grader, options: RunOpti
   try {
     result = await harness.run({
       workspaceDir,
-      denyRead: [challenge.graderDir],
+      denyRead: [challenge.graderDir, ...[ENV_FILE, SESSION_FILE].filter((file) => existsSync(file))],
       prompt,
       model,
       effort: options.effort,
@@ -143,11 +156,11 @@ export async function run(challenge: Challenge, grader: Grader, options: RunOpti
   console.log(formatAttempt(attempt));
   console.log(`${"Solution".padEnd(15)}${solution === null ? "missing" : solutionPath}${unchanged ? " (unchanged from the starter)" : ""}`);
   console.log(`${"Saved in".padEnd(15)}${runDir}${result.rawOutput ? "" : " (no raw result: the harness printed nothing)"}`);
-  if (!options.grade) return result.status === "completed" ? 0 : 1;
+  if (!options.grade) return !(await storeAttempt(store, attempt, runDir)) ? 2 : result.status === "completed" ? 0 : 1;
 
   // Whatever the agent left is graded, even if it ran out of time or budget.
   attempt.grade = await grader.grade(challenge, solution);
   saveAttempt(runDir, attempt);
   console.log(formatGrade(attempt.grade));
-  return gradeExitCode(attempt.grade);
+  return (await storeAttempt(store, attempt, runDir)) ? gradeExitCode(attempt.grade) : 2;
 }

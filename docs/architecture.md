@@ -1,6 +1,6 @@
 # Architecture and plan
 
-AI Arena finds the cheapest model and prompt that solves a challenge. The MVP runs entirely on one machine.
+AI Arena finds the cheapest model and prompt that solves a challenge. Runs and grading happen on one machine; challenges and results are stored in Supabase.
 
 ## One attempt
 
@@ -10,10 +10,10 @@ challenge + prompt + model
   -> Harness     Claude Code or Codex edits solution.py
   -> freeze      copy out solution.py only
   -> Grader      pytest in a locked-down container
-  -> ResultStore one SQLite row
+  -> ResultStore one row in Supabase
 ```
 
-`arena run` covers everything but the last step today; until then each run is saved as `run.json`. The three capitalised parts are interfaces in
+Each run is also saved as `run.json`, so a failed upload loses nothing. The three capitalised parts are interfaces in
 `src/core/contracts.ts`; everything else is a plain function.
 
 | Path | Role | Status |
@@ -33,13 +33,24 @@ challenge + prompt + model
 | `src/commands/grade.ts` | Grade an existing file, print results | done |
 | `grader-image/` | Pinned Python and pytest image, and the in-container runner | done |
 | `src/ui/server.ts`, `ui/` | Local, read-only results page | done |
-| `src/stores/sqlite.ts` | Results | later |
+| `src/stores/supabase.ts` | Challenges and results in Supabase | done |
+| `src/stores/session.ts` | Signing in with GitHub | done |
+| `src/stores/local.ts` | The same from this computer, for `--root` | done |
+| `src/ui/export.ts` | Public, static copy of the page | done |
+| `supabase/migrations/` | Database schema and access rules | done |
 
 ## Decisions
 
-**Node and dependencies.** Node 22.18+ runs TypeScript directly in development and includes `node:sqlite`, so the
-only runtime dependency is `commander`. `node:sqlite` is still marked experimental in Node 22; `ResultStore` keeps it
-replaceable.
+**Node and dependencies.** Node 22.18+ runs TypeScript directly in development, and Supabase is reached through its REST API
+with `fetch`, so the only runtime dependency is `commander`.
+
+**Storage.** Three tables: `challenges` is readable by anyone, while `challenge_graders` and `attempts` are private,
+because they hold the tests, prompts, solutions and failure messages. The public key in the code can
+only read challenges. A signed-in user can also add rows to `attempts` and read their own. The database sets
+`user_id` itself, and saved results cannot be changed. The secret key lives in `.env`, which agents are denied. With it, a challenge is
+downloaded to a temporary folder for each run; without it, the repository's own copy is used, because the tests may not
+be downloaded. `challenges/` and `grader/` in the repository
+are the source that `arena push` publishes.
 
 **Provider and harness.** The *provider* is the service behind the model (`anthropic`, `openai`). The *harness* is the
 agent tool that runs it (`claude-code`, `codex`). They are separate because one harness can support several providers, and both affect
@@ -108,10 +119,17 @@ the tests, so a future interactive mode must not pass them back to the agent.
 **Known limit.** The solution runs in the same Python process as pytest, so malicious code could fake its score or
 read the tests. That is acceptable for local use. An online leaderboard would need a separate scoring process.
 
-**Results page.** `arena ui` serves a few static files and reads the saved runs on each load, with no framework or build
+**Results page.** `arena ui` serves a few static files and reads the results from Supabase on each load, with no framework or build
 step. It listens on 127.0.0.1 only and refuses other host names. Prompts and solutions are untrusted, so the page adds
 them as plain text and its security policy blocks anything but its own files. It is a local viewer, not the future
-online leaderboard: `ui/mock.js` holds invented players and challenges that preview one, always labelled as demo data.
+online leaderboard.
+
+**Signing in.** Both the hosted site and the CLI sign in with GitHub through Supabase, using PKCE. `arena login` opens the
+browser and waits on a random port of 127.0.0.1 for the one-time code. The login is kept in `~/.arena/session.json`,
+readable only by the user and denied to agents, and is renewed when it expires. On the site, `ui/data-hosted.js` replaces `ui/data.js` there and uses Supabase's client to
+sign in with GitHub. The site's address must be in the project's redirect settings, or Supabase sends users elsewhere
+afterwards. `arena ui` uses the CLI's login.
+
 The page starts no runs. It builds the command to paste into a terminal.
 
 **Scoring.** One test is one point, out of the challenge's `test_count`. The denominator never comes from pytest,
@@ -123,7 +141,8 @@ API-equivalent estimate, even on a subscription, and an unknown cost ranks after
 1. **Scaffold** (done): `list`, `show`, `doctor`, contracts.
 2. **One-shot runs** (done): workspaces, Claude Code harness, `arena run`.
 3. **Grading** (done): grader image, Docker grader, `arena grade`, and grading at the end of `arena run`.
-4. **Results** (next): SQLite store replacing `run.json`, `arena results [challenge]` with ranking.
+4. **Results** (done): challenges and results in Supabase.
+5. **Ranking** (next): `arena results [challenge]`.
 
 Later, and not designed in detail here:
 

@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { get } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
+import { pathToFileURL } from "node:url";
 import { listChallenges } from "../src/core/challenges.ts";
 import type { Attempt } from "../src/core/contracts.ts";
 import { saveAttempt } from "../src/core/workspace.ts";
+import { LocalStore } from "../src/stores/local.ts";
+import { exportSite } from "../src/ui/export.ts";
 import { startServer } from "../src/ui/server.ts";
 
 const ROOT = join(import.meta.dirname, "..");
@@ -31,7 +34,7 @@ before(async () => {
   mkdirSync(join(runs, "in-progress"));
   mkdirSync(join(runs, "broken"));
   writeFileSync(join(runs, "broken", "run.json"), "{");
-  ({ url, close } = await startServer(ROOT, 0, runs));
+  ({ url, close } = await startServer(new LocalStore(ROOT, runs), 0));
 });
 after(() => {
   close();
@@ -49,7 +52,7 @@ test("serves tasks and saved runs, newest first, and counts unreadable ones", as
 });
 
 test("serves the page and raw results, and nothing else", async () => {
-  for (const path of ["/", "/app.js", "/mock.js", "/style.css"]) assert.equal((await fetch(url + path)).status, 200, path);
+  for (const path of ["/", "/app.js", "/data.js", "/style.css"]) assert.equal((await fetch(url + path)).status, 200, path);
   assert.equal(await (await fetch(`${url}/raw/new-1`)).text(), "raw bytes");
   for (const path of ["/raw/..%2f..", "/raw/nope", "/raw/in-progress", "/package.json", "/constructor"]) {
     assert.equal((await fetch(url + path)).status, 404, path);
@@ -71,4 +74,53 @@ test("reads runs saved before provider and harness were separate", async () => {
   const data: any = await (await fetch(`${url}/api/data`)).json();
   const old = data.attempts.find((a: any) => a.id === "old-1");
   assert.deepEqual([old.provider, old.harness], [provider, harness]);
+});
+
+test("reports a failing store without stopping", async () => {
+  const broken = new LocalStore("/nonexistent", runs);
+  const server = await startServer(broken, 0);
+  const response = await fetch(`${server.url}/api/data`);
+  assert.deepEqual([response.status, /No challenges folder/.test(await response.text())], [500, true]);
+  assert.equal((await fetch(server.url)).status, 200);
+  server.close();
+});
+
+test("exports a public site that shows results only to a signed-in user", async (t) => {
+  const out = join(runs, "site");
+  exportSite(out);
+  assert.deepEqual(readdirSync(out).sort(), ["_headers", "app.js", "config.js", "data.js", "index.html", "style.css", "supabase.js"]);
+  assert.match(readFileSync(join(out, "_headers"), "utf8"), /connect-src https:\/\/\w+\.supabase\.co;/);
+  assert.match(readFileSync(join(out, "config.js"), "utf8"), /sb_publishable_/);
+  assert.match(readFileSync(join(out, "index.html"), "utf8"), /supabase\.js"><\/script>\s*<script type="module" src="\/app\.js">/);
+  for (const file of readdirSync(out)) assert.doesNotMatch(readFileSync(join(out, file), "utf8"), /sb_secret_\w/, file);
+
+  let session: any = null;
+  const tables: string[] = [];
+  const row = { id: "r", status: "completed", error: null, models: ["m"], input: 1, output: 2, cacheRead: null, cacheWrite: 4, estimatedCostUsd: 0.1, agentTurns: 3, durationMs: 10, grade: null };
+  const query = (table: string): any => {
+    tables.push(table);
+    const result = Promise.resolve({ data: table === "attempts" ? [row] : [{ id: "x" }], error: null });
+    const chain: any = Object.assign(result, { select: () => chain, order: () => chain, range: () => chain });
+    return chain;
+  };
+  const auth = { initialize: async () => ({ error: null }), getSession: async () => ({ data: { session } }) };
+  const replaced: string[] = [];
+  const globals = globalThis as any;
+  globals.supabase = { createClient: () => ({ auth, from: query }) };
+  globals.location = { search: "?error=access_denied", pathname: "/", origin: "https://site.example" };
+  globals.history = { replaceState: (...args: string[]) => replaced.push(args[2]!) };
+  t.after(() => { for (const name of ["supabase", "location", "history"]) delete globals[name]; });
+
+  const { account, loadData } = await import(pathToFileURL(join(out, "data.js")).href);
+  assert.deepEqual(await loadData(), { challenges: [{ id: "x" }], attempts: [], unreadable: 0 });
+  assert.deepEqual([tables, account.user, account.error, replaced], [["challenges"], null, "Sign-in was cancelled.", ["/"]]);
+
+  globals.location.search = "";
+  session = { user: { user_metadata: { user_name: "octocat" } } };
+  const { attempts: [attempt] } = await loadData();
+  assert.equal(account.user.name, "octocat");
+  assert.deepEqual(attempt, {
+    id: "r", grade: null,
+    run: { status: "completed", error: null, models: ["m"], tokens: { input: 1, output: 2, cacheRead: null, cacheWrite: 4 }, estimatedCostUsd: 0.1, agentTurns: 3, durationMs: 10 },
+  });
 });

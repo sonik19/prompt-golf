@@ -33,6 +33,7 @@ Requires Node 22.18+, Docker, and at least one signed-in agent tool: Claude Code
 
 ```bash
 npm install
+npm run arena -- login
 npm run arena -- doctor
 npm run arena -- list
 npm run arena -- show latest-render
@@ -42,9 +43,13 @@ npm run arena -- grade latest-render path/to/solution.py
 npm run arena -- ui
 ```
 
+Challenges and results are stored in Supabase. `login` signs you in with GitHub in your browser, and your runs are then saved to your account, where only you and the project's owner can see them. `list` and `show` work without signing in, and `logout` signs you out. The login is kept in `~/.arena/session.json`. To work without Supabase, put `--root .` before the command: it uses this folder's challenges and keeps results on this computer.
+
+`challenges/` and `grader/` are where challenges are written. After changing them, publish them with `npm run arena -- push`. Only the project's owner can do that: it needs the Supabase secret key in `.env` (see `.env.example`), which gives full access to the database, so keep it on your own computer.
+
 Leave out `--model` or `--prompt` to be asked for them, or use `--prompt-file`. `--provider` is the service behind the model and `--harness` the agent tool that runs it; the choices are `anthropic` with `claude-code` (the default) and `openai` with `codex`. Give either one and the other follows. Set the reasoning effort with `--effort low|medium|high|xhigh|max`; it is saved with the run. The prompt is sent exactly as written, so it has to point the model at `task.md`.
 
-Each run is one fresh agent session in a new folder under `~/.arena/runs/`:
+Each run is one fresh agent session. Its result is saved to your account, and its files stay in a new folder under `~/.arena/runs/`. If the upload fails, the run is not lost: `npm run arena -- upload <folder>` tries again. The folder holds:
 
 - `workspace/` is all the agent sees, and starts with only `task.md` and `solution.py`.
 - `run.json` holds your prompt, the solution, the test results and the metrics: actual model, tokens, estimated cost, elapsed time, user prompts and agent turns. `null` means the harness did not report a value.
@@ -59,6 +64,13 @@ Codex differs in a few ways:
 - It does not report the model it actually used or its agent turns, and a run stopped by the time limit reports no tokens or cost.
 - It adds a personal `AGENTS.md` in your Codex folder to every prompt. AI Arena refuses to run while there is one, because it would affect your results.
 
-`arena ui` serves a local, read-only site at http://127.0.0.1:4321 with the challenges, your saved runs, a comparison of models and effort levels, a leaderboard and your profile. Your results are real; the other players and the challenges tagged "Demo" are invented, and the **Demo data** switch hides them. Only your computer can reach it. Use `--port` to change the port.
+`arena ui` serves a local, read-only site at http://127.0.0.1:4321 with the challenges, your runs from Supabase, a comparison of models and effort levels, a leaderboard and your profile. Only your computer can reach it. Use `--port` to change the port.
+
+A public copy is at https://prompt-golf-arena.netlify.app. It reads the challenges from Supabase, so `push` updates them there at once. Visitors can sign in with GitHub, and see only their own results. To update the page itself, sign in with the Netlify CLI, then:
+
+```bash
+npm run build:site
+npx netlify-cli deploy --prod --no-build --dir dist/site --site prompt-golf-arena
+```
 
 Solutions are graded in a locked-down container with no network access. The first run builds its image, which needs the internet. `run` and `grade` exit with 0 if every test passed, 1 if not, and 2 if grading itself failed, in which case there is no score. Use `run --no-grade` to skip grading.

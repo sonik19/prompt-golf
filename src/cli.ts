@@ -4,23 +4,29 @@ import { Command, InvalidArgumentError, Option } from "commander";
 import { doctor } from "./commands/doctor.ts";
 import { grade } from "./commands/grade.ts";
 import { run, type RunOptions } from "./commands/run.ts";
-import { listChallenges, loadChallenge, readTask } from "./core/challenges.ts";
+import { loadChallenge } from "./core/challenges.ts";
 import { ArenaError, InfrastructureError } from "./core/errors.ts";
-import { startServer } from "./ui/server.ts";
+import { loadAttempt } from "./core/workspace.ts";
 import { DockerGrader } from "./graders/docker.ts";
+import { LocalStore } from "./stores/local.ts";
+import { openBrowser, Session } from "./stores/session.ts";
+import { SupabaseStore } from "./stores/supabase.ts";
+import { startServer } from "./ui/server.ts";
 
 const program = new Command("arena")
   .description("Find the most cost-effective model and prompt that solves a coding challenge.")
   .version("0.1.0")
-  .option("--root <dir>", "folder containing challenges/ and grader/", ".");
+  .option("--root <dir>", "use challenges/ and grader/ in this folder and keep results on this computer, without Supabase");
 
-const root = () => resolve(program.opts<{ root: string }>().root);
+const root = () => program.opts<{ root?: string }>().root;
+const store = () => (root() === undefined ? new SupabaseStore() : new LocalStore(resolve(root()!)));
+const challenge = (id: string) => (root() === undefined ? new SupabaseStore().challenge(id) : loadChallenge(resolve(root()!), id));
 
 program
   .command("list")
   .description("list available challenges")
-  .action(() => {
-    const challenges = listChallenges(root());
+  .action(async () => {
+    const challenges = await store().challenges();
     const width = Math.max(0, ...challenges.map((c) => c.id.length));
     for (const c of challenges) {
       console.log(`${c.id.padEnd(width)}  ${c.difficulty.padEnd(6)}  ${String(c.testCount).padStart(3)} tests  ${c.title}`);
@@ -31,7 +37,11 @@ program
   .command("show")
   .description("print a challenge's task")
   .argument("<challenge>", "challenge id")
-  .action((id: string) => console.log(readTask(loadChallenge(root(), id)).trimEnd()));
+  .action(async (id: string) => {
+    const found = (await store().challenges()).find((c) => c.id === id);
+    if (!found) throw new ArenaError(`Challenge "${id}" not found`);
+    console.log(found.task.trimEnd());
+  });
 
 const positive = (value: string): number => {
   const number = Number(value);
@@ -60,7 +70,10 @@ program
   .option("--no-grade", "skip grading, for example when Docker is not available")
   .addHelpText("after", "\nThe workspace contains only task.md and solution.py. Your prompt has to point the model at them.")
   .action(async (id: string, options: RunOptions) => {
-    process.exitCode = await run(loadChallenge(root(), id), new DockerGrader(), options);
+    const results = store();
+    // Before the model runs, so that a missing login cannot waste a paid attempt.
+    if (results instanceof SupabaseStore) await results.check();
+    process.exitCode = await run(await challenge(id), new DockerGrader(), options, results);
   });
 
 program
@@ -70,7 +83,7 @@ program
   .argument("<file>", "path to the solution")
   .addHelpText("after", "\nExit codes: 0 all tests passed, 1 some did not, 2 grading itself failed.")
   .action(async (id: string, file: string) => {
-    process.exitCode = await grade(loadChallenge(root(), id), new DockerGrader(), file);
+    process.exitCode = await grade(await challenge(id), new DockerGrader(), file);
   });
 
 program
@@ -78,15 +91,56 @@ program
   .description("browse tasks and saved results in your browser")
   .option("--port <number>", "local port", portNumber, 4321)
   .action(async ({ port }: { port: number }) => {
-    const { url } = await startServer(root(), port);
+    const source = store();
+    if (source instanceof SupabaseStore) await source.check();
+    const { url } = await startServer(source, port);
     console.log(`AI Arena is running at ${url}\nOnly this computer can open it. Press Ctrl-C to stop.`);
   });
 
 program
+  .command("login")
+  .description("sign in with GitHub, so that your runs are saved to your account")
+  .action(async () => {
+    const name = await new Session().signIn((url) => {
+      console.log(`Opening GitHub in your browser. If nothing happens, open this address on this computer:\n${url}`);
+      openBrowser(url);
+    });
+    console.log(`Signed in as ${name}.`);
+  });
+
+program
+  .command("logout")
+  .description("sign out on this computer")
+  .action(async () => console.log((await new Session().signOut()) ? "Signed out." : "You were not signed in."));
+
+program
+  .command("push")
+  .description("add or replace the challenges in Supabase with the ones in this folder (needs the secret key)")
+  .argument("[folder]", "folder containing challenges/ and grader/", ".")
+  .action(async (folder: string) => console.log(`Uploaded ${await new SupabaseStore().push(resolve(folder))} challenges.`));
+
+program
+  .command("upload")
+  .description("save a run from this computer to your account, for example after a failed upload")
+  .argument("<folder>", "the run's folder in ~/.arena/runs")
+  .action(async (folder: string) => {
+    const attempt = loadAttempt(resolve(folder));
+    await new SupabaseStore().save(attempt);
+    console.log(`Uploaded ${attempt.id}.`);
+  });
+
+program
   .command("doctor")
-  .description("check that Docker and an agent tool are ready")
-  .action(() => {
+  .description("check that Docker, an agent tool and your sign-in are ready")
+  .action(async () => {
     if (!doctor()) process.exitCode = 1;
+    if (root() !== undefined) return;
+    try {
+      console.log(`ok    Signed in as ${await new SupabaseStore().check()}`);
+    } catch (error) {
+      console.log(`FAIL  Signed in\n      ${(error as Error).message}`);
+      process.exitCode = 1;
+    }
   });
 
 try {
