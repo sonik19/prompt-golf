@@ -86,11 +86,12 @@ program
 
 program
   .command("ui")
-  .description("browse tasks and saved results in your browser")
+  .description("browse the challenges and your results from Supabase in your browser")
   .option("--port <number>", "local port", portNumber, 4321)
   .action(async ({ port }: { port: number }) => {
-    const source = store();
-    if (source instanceof SupabaseStore) await source.check();
+    if (root() !== undefined) throw new ArenaError("The site shows only what is in Supabase, so it doesn't work with --root.");
+    const source = new SupabaseStore();
+    await source.check();
     const { url } = await startServer(source, port);
     console.log(`AI Arena is running at ${url}\nOnly this computer can open it. Press Ctrl-C to stop.`);
   });

@@ -57,5 +57,5 @@ export async function loadData() {
     rows(client.from("challenges").select("id,title,difficulty,version,language,testCount:test_count,task").order("difficulty").order("id")),
     session ? loadAttempts() : [],
   ]);
-  return { challenges, attempts, unreadable: 0 };
+  return { challenges, attempts };
 }

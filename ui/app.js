@@ -13,11 +13,16 @@ const CHOICES = {
 const MODELS = Object.values(CHOICES).flatMap(({ models }) => models);
 
 let data;
-let order = "best";
 let modelFilter = "";
 let board = "";
+/** Which pane of the workspace a phone shows. */
+let view = "task";
+/** The command last copied, so the page can say what to do next. */
+let copied = null;
 const filter = { text: "", difficulty: "" };
 const draft = { prompt: "Read task.md and implement solution.py.", provider: "anthropic", harness: "claude-code", model: MODELS[0], effort: "low" };
+/** How each submissions table is sorted, by column label. Without a column, the newest come first. */
+const sorting = { all: { column: "Date", down: true }, challenge: { column: null, down: false } };
 
 // --- Building blocks ---
 
@@ -32,43 +37,74 @@ function el(tag, props, ...children) {
   return node;
 }
 
-function svg(viewBox, className, shapes) {
-  const make = (tag, attributes) => {
+/** Shapes are [tag, attributes, text]. Without a label, the drawing is hidden from screen readers. */
+function svg(attributes, shapes, label) {
+  const make = (tag, props, text = "") => {
     const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
-    for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+    for (const [key, value] of Object.entries(props)) node.setAttribute(key, value);
+    node.textContent = text;
     return node;
   };
-  const root = make("svg", { viewBox, class: className, "aria-hidden": "true" });
-  root.append(...shapes.map(([tag, attributes]) => make(tag, attributes)));
+  const root = make("svg", { ...attributes, ...(label ? { role: "img", "aria-label": label } : { "aria-hidden": "true" }) });
+  root.append(...shapes.map((shape) => make(...shape)));
   return root;
 }
 
-const card = (...children) => el("section", { class: "card" }, ...children);
-const muted = (text) => el("span", { class: "muted" }, text);
+const panel = (...children) => el("section", { class: "panel pad stack" }, ...children);
+const muted = (text) => el("p", { class: "muted" }, text);
+const note = (...children) => el("p", { class: "sm muted" }, ...children);
+const bestTag = (text = "Best") => el("span", { class: "best-tag" }, text);
+const dots = (count) => Array.from({ length: count }, () => el("i"));
 
-function select(label, value, options, onchange) {
-  const node = el("select", { "aria-label": label, onchange: (event) => onchange(event.target.value) },
+function select(id, value, options, onchange) {
+  const node = el("select", { class: "in", id, onchange: (event) => onchange(event.target.value) },
     options.map(([key, text]) => el("option", { value: key }, text)));
   node.value = value;
   return node;
 }
 
-/** Columns are [label, cell, class]. `rowProps` can make a row a link target or highlight it. */
-function table(columns, rows, rowProps = () => ({})) {
-  return el("div", { class: "scroll" }, el("table", {},
-    el("thead", {}, el("tr", {}, columns.map(([label, , kind]) => el("th", { scope: "col", class: kind }, label)))),
-    el("tbody", {}, rows.map((row, i) => el("tr", rowProps(row, i), columns.map(([, cell, kind]) => el("td", { class: kind }, cell(row, i))))))));
+/**
+ * Columns are { label, cell, kind, width, sortBy, head }. `sortBy` gives the value to sort on, and `head` marks the cell that names the row.
+ * `rowProps` can make a row a link target or highlight it.
+ */
+function table(columns, rows, { name = "", rowProps = () => ({}), sort } = {}) {
+  const by = sort && columns.find((column) => column.label === sort.column)?.sortBy;
+  const ordered = by ? [...rows].sort((a, b) => compare(by(a), by(b), sort.down)) : rows;
+  const heading = ({ label, kind, width, sortBy }) => {
+    const sortable = sort && sortBy;
+    const direction = sort?.column === label ? (sort.down ? "descending" : "ascending") : "none";
+    const onclick = () => {
+      Object.assign(sort, { column: label, down: sort.column === label && !sort.down });
+      render();
+    };
+    const node = el("th", { scope: "col", class: kind, "aria-sort": sortable ? direction : undefined },
+      sortable ? el("button", { type: "button", class: "sort", id: `sort-${label.replaceAll(" ", "-")}`, onclick }, label) : label);
+    if (width) node.style.width = width;
+    return node;
+  };
+  return el("table", { class: `t ${name}` },
+    el("thead", {}, el("tr", {}, columns.map(heading))),
+    el("tbody", {}, ordered.map((row, i) => el("tr", rowProps(row), columns.map(({ cell, kind, head }) =>
+      el(head ? "th" : "td", { class: kind, scope: head ? "row" : undefined }, cell(row, i)))))));
+}
+
+/** Orders two values. Ones that were not reported come last either way. */
+function compare(a, b, down) {
+  if (a === null || b === null) return (a === null) - (b === null);
+  const result = typeof a === "string" ? a.localeCompare(b) : a - b;
+  return down ? -result : result;
 }
 
 /** Makes a whole row open a page. The link inside it stays the keyboard and screen reader route. */
 const opens = (href) => ({ class: "open", onclick: (event) => { if (!event.target.closest("a")) location.hash = href; } });
 
-function copyButton(text, label = "Copy") {
-  const button = el("button", { type: "button" }, label);
+function copyButton(text, label, kind, oncopy) {
+  const button = el("button", { type: "button", class: `btn small ${kind}` }, label);
   button.addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText(text());
       button.textContent = "Copied";
+      if (oncopy) return oncopy();
     } catch {
       button.textContent = "Couldn't copy";
     }
@@ -77,10 +113,23 @@ function copyButton(text, label = "Copy") {
   return button;
 }
 
+/** A block of code, with a title and a copy button if it has a title. */
+function codeBox(text, { title, wrap } = {}) {
+  return el("div", { class: "codebox" },
+    title && el("div", { class: "codehead" }, title, copyButton(() => text, "Copy", "quiet")),
+    el("pre", { class: wrap && "wrap prompt-text", tabindex: "0" }, text));
+}
+
+const empty = (title, text, action) => el("div", { class: "empty" }, el("h2", {}, title), el("p", {}, text), action);
+
+function failure(title, text, action) {
+  return el("div", { class: "alert", role: "alert" }, el("p", {}, el("strong", {}, title), el("br"), text), action);
+}
+
 const signedOut = () => account !== null && account.user === null;
 
-function signInButton() {
-  const button = el("button", { type: "button", class: "primary" }, "Sign in with GitHub");
+function signInButton(kind = "", label = "Sign in with GitHub") {
+  const button = el("button", { type: "button", class: `btn ${kind}` }, label);
   button.addEventListener("click", async () => {
     button.disabled = true;
     try {
@@ -93,20 +142,25 @@ function signInButton() {
   return button;
 }
 
-/** What to say where there are no results: they are private, so a signed-out visitor cannot tell if there are any. */
-const noResults = (text) => el("p", { class: "muted" }, signedOut() ? "Results are private. Sign in to see yours." : text);
+/** What to show where there are no results: they are private, so a signed-out visitor cannot tell if there are any. */
+const noResults = (...content) => (signedOut()
+  ? empty("Your submissions are private", "Sign in to see every attempt you've made, with its score and cost.", signInButton())
+  : empty(...content));
 
-const initial = () => (account?.user ? account.user.name[0] : "Y");
+const playerName = () => (account?.user ? `${account.user.name} (you)` : "You");
+const initials = () => (account?.user ? account.user.name.slice(0, 2).toUpperCase() : "Y");
 
+/** The local page has no accounts, so it shows nothing here. */
 function accountArea() {
-  if (signedOut()) return signInButton();
-  return el("a", { class: "avatar you", href: "#/profile", "aria-label": account ? `Your profile, ${account.user.name}` : "Your profile" }, initial());
+  if (account === null) return [];
+  if (signedOut()) return [signInButton("solid-inv small")];
+  return [el("a", { class: "avatar", href: "#/profile", "aria-label": `Your profile, ${account.user.name}` }, initials())];
 }
 
 /** Renders the small part of Markdown that task files use. */
 function markdown(source) {
   const inline = (text) => text.split(/(`[^`]+`)/).map((part) => (/^`.+`$/.test(part) ? el("code", {}, part.slice(1, -1)) : part));
-  const root = el("div", { class: "prose" });
+  const root = el("div", { class: "md" });
   const lines = source.trim().split("\n");
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
@@ -114,14 +168,14 @@ function markdown(source) {
     if (line.startsWith("```")) {
       const code = [];
       while (++i < lines.length && !lines[i].startsWith("```")) code.push(lines[i]);
-      root.append(el("pre", {}, el("code", {}, code.join("\n"))));
+      root.append(codeBox(code.join("\n")));
     } else if (item) {
       const tag = item[1] ? "ul" : "ol";
       const last = root.lastElementChild;
       const list = last?.localName === tag ? last : root.appendChild(el(tag));
       list.append(el("li", {}, inline(item[2])));
     } else if (/^#+\s/.test(line)) {
-      if (i > 0) root.append(el("h3", {}, inline(line.replace(/^#+\s+/, "")))); // the first heading repeats the page title
+      if (i > 0) root.append(el("h2", {}, inline(line.replace(/^#+\s+/, "")))); // the first heading repeats the page title
     } else if (line.trim()) {
       root.append(el("p", {}, inline(line)));
     }
@@ -138,7 +192,7 @@ const seconds = (ms) => `${(ms / 1000).toFixed(1)}s`;
 const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
 const sum = (values) => values.reduce((total, value) => total + value, 0);
 const date = (iso) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-const shortDate = (iso) => new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const day = (iso) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 const capital = (word) => `${word[0].toUpperCase()}${word.slice(1)}`;
 /** "claude-haiku-5-5" becomes "Haiku 5.5" and "gpt-6-luna" becomes "GPT-6 Luna". Anything else is shown as it is. */
 const modelName = (id) => id
@@ -147,329 +201,558 @@ const modelName = (id) => id
 const providerName = (id) => PROVIDERS[id] ?? id;
 const harnessName = (id) => HARNESSES[id] ?? id;
 const modelOf = ({ run, requestedModel }) => (run.models.length ? run.models.map(modelName).join(", ") : `${modelName(requestedModel)} (requested)`);
+const effortOf = ({ effort }) => effort ?? "default";
+const setupOf = (attempt) => [modelOf(attempt), effortOf(attempt), seconds(attempt.run.durationMs)].join(", ");
 const challengeOf = (id) => data.challenges.find((c) => c.id === id);
 const titleOf = (id) => challengeOf(id)?.title ?? id;
 const isSolved = ({ grade }) => grade !== null && grade.passed === grade.total;
-const level = (difficulty) => el("span", { class: `level ${difficulty}` }, difficulty);
+const hasScore = ({ grade }) => grade !== null && grade.passed !== null;
+/** Adds up the values that were reported. Null if none were. */
+const total = (values) => {
+  const reported = values.filter((value) => value !== null);
+  return reported.length || !values.length ? sum(reported) : null;
+};
 
 /** The pack's ranking: score, then estimated cost, then time. Unknown values come last. */
 function byRank(a, b) {
-  const share = ({ grade }) => (grade && grade.passed !== null ? grade.passed / grade.total : -1);
+  const share = (attempt) => (hasScore(attempt) ? attempt.grade.passed / attempt.grade.total : -1);
   const price = ({ run }) => run.estimatedCostUsd ?? Number.MAX_VALUE;
   return share(b) - share(a) || price(a) - price(b) || a.run.durationMs - b.run.durationMs;
 }
 
 const attemptsFor = (id) => data.attempts.filter((a) => a.challengeId === id);
 const bestFor = (id) => attemptsFor(id).filter((a) => isSolved(a) && a.run.estimatedCostUsd !== null).sort(byRank)[0];
+const isBest = (attempt) => bestFor(attempt.challengeId) === attempt;
 
+/** Each result has a shape and a word, so it never depends on colour alone. The last part explains it. */
 function verdict(attempt) {
   const { grade, run } = attempt;
-  if (!grade) return el("span", { class: "muted" }, "Not graded");
-  if (grade.status === "error") return el("span", { class: "warn" }, "Grading failed");
-  if (isSolved(attempt)) return el("span", { class: "good" }, "Accepted");
-  if (grade.status === "timed_out") return el("span", { class: "bad" }, "Tests timed out");
-  return el("span", { class: "bad" }, run.status === "timed_out" ? "Agent timed out" : "Wrong answer");
+  if (!grade) return ["ng", "Not graded", "This attempt was never graded."];
+  if (grade.status === "error") return ["gf", "Grading failed", "The grader stopped. This says nothing about the solution."];
+  if (isSolved(attempt)) return ["ok", "Accepted", isBest(attempt) ? "Your cheapest pass." : "Every test passed."];
+  if (grade.status === "timed_out") return ["tt", "Tests timed out", "The solution ran past the time limit."];
+  if (run.status === "timed_out") return ["at", "Agent timed out", "The model ran out of time before it finished."];
+  return ["wa", "Wrong answer", `${plural(grade.total - grade.passed, "test")} failed. Score ranks before cost.`];
 }
+const badge = (kind, text) => el("span", { class: `res ${kind}` }, el("i"), text);
+const result = (attempt, size = "") => { const [kind, text] = verdict(attempt); return badge(`${kind} ${size}`, text); };
 const tests = ({ grade }) => (grade && grade.passed !== null ? `${grade.passed}/${grade.total}` : "–");
 
-/** Your best correct run per challenge: [model, effort, estimated cost in USD, seconds]. */
-function me() {
-  const best = {};
-  for (const { id } of data.challenges) {
-    const top = bestFor(id);
-    if (top) best[id] = [top.run.models[0] ?? top.requestedModel, top.effort ?? "default", top.run.estimatedCostUsd, top.run.durationMs / 1000];
-  }
-  return { name: "You", me: true, best };
+const DIFFICULTIES = ["easy", "medium", "hard"];
+const level = (difficulty) => el("span", { class: `diff di d${DIFFICULTIES.indexOf(difficulty) + 1}` }, dots(3), capital(difficulty));
+
+/** An estimated cost in a table. */
+const price = (value) => el("span", { class: value === null ? "nr" : "cost" }, cost(value));
+
+/** An estimated cost as a row of number plates, for the one score that matters on a screen. Yellow marks the cost to beat. */
+function plates(value, kind = "", label = "Estimated API cost") {
+  if (value === null) return el("span", { class: "plates blank", role: "img", "aria-label": `${label} not reported` }, el("b", {}, "$"), el("i"), el("b", {}, "."), dots(4));
+  return el("span", { class: `plates ${kind}`, role: "img", "aria-label": `${label} ${cost(value)}` },
+    [...cost(value)].map((character) => el(/\d/.test(character) ? "i" : "b", {}, character)));
 }
 
 // --- Pages ---
 
-function solvedMark(id) {
-  const solved = attemptsFor(id).some(isSolved);
-  if (!solved && attemptsFor(id).length === 0) return el("span", { class: "muted" }, "–");
-  return el("span", { class: solved ? "good" : "warn", title: solved ? "Solved" : "Attempted", role: "img", "aria-label": solved ? "Solved" : "Attempted" },
-    svg("0 0 20 20", "mark", solved ? [["path", { d: "M4 10.5l4 4 8-9" }]] : [["circle", { cx: 10, cy: 10, r: 6 }]]));
+/** One segment per challenge, in the order they are listed. */
+function progressPanel() {
+  const solved = data.challenges.map(({ id }) => attemptsFor(id).some(isSolved));
+  const count = solved.filter(Boolean).length;
+  const all = solved.length;
+  const length = 2 * Math.PI * 62;
+  const gap = all > 1 ? 4 : 0;
+  const segment = (done, i) => ["circle", {
+    cx: 74, cy: 74, r: 62, fill: "none", stroke: done ? "var(--ok)" : "var(--line)", "stroke-width": done ? 14 : 9,
+    "stroke-dasharray": `${length / all - gap} ${length}`, transform: `rotate(${-90 + (360 * (i * length / all + gap / 2)) / length} 74 74)`,
+  }];
+  const first = data.challenges.find((c) => c.difficulty === "easy");
+  return panel(el("h2", {}, "Your progress"),
+    el("div", { class: "ringrow" },
+      svg({ width: 148, height: 148, viewBox: "0 0 148 148" }, [
+        ...solved.map(segment),
+        ["text", { x: 74, y: 77, "text-anchor": "middle", class: "ring-count" }, `${count}/${all}`],
+        ["text", { x: 74, y: 96, "text-anchor": "middle", class: "ring-label" }, "solved"],
+      ], `${count} of ${all} challenges solved`),
+      el("dl", { class: "split" }, DIFFICULTIES.flatMap((difficulty) => {
+        const group = solved.filter((_, i) => data.challenges[i].difficulty === difficulty);
+        return [el("dt", {}, level(difficulty)), el("dd", {}, `${group.filter(Boolean).length}/${group.length}`)];
+      }))),
+    count === 0 && first && el("p", { class: "muted" }, "Nothing solved yet. The easy one is a good first run: ", el("a", { href: `#/challenge/${first.id}` }, first.title), "."));
 }
 
-function progressCard() {
-  const solved = (list) => list.filter((c) => attemptsFor(c.id).some(isSolved)).length;
-  const total = data.challenges.length;
-  const length = 2 * Math.PI * 47;
-  const done = total ? (solved(data.challenges) / total) * length : 0;
-  return card(el("h2", {}, "Your progress"), el("div", { class: "progress" },
-    el("div", { class: "ring" },
-      svg("0 0 104 104", "", [
-        ["circle", { cx: 52, cy: 52, r: 47 }],
-        ...(done ? [["circle", { cx: 52, cy: 52, r: 47, "stroke-dasharray": `${done} ${length}` }]] : []),
-      ]),
-      el("span", {}, el("strong", {}, `${solved(data.challenges)}/${total}`), el("br"), el("span", { class: "muted small" }, "solved"))),
-    el("div", { class: "levels" }, ["easy", "medium", "hard"].map((d) => {
-      const list = data.challenges.filter((c) => c.difficulty === d);
-      return el("div", {}, level(d), el("span", {}, `${solved(list)}/${list.length}`));
-    }))));
-}
-
+/** Players in order, overall or for one challenge. Only you, because there is no public ranking yet. */
 function rankings(challengeId) {
-  return [me()]
-    .map((player) => {
-      const results = challengeId ? [player.best[challengeId]].filter(Boolean) : Object.values(player.best);
-      const used = results.map(([model]) => model);
-      const favourite = used.sort((a, b) => used.filter((m) => m === b).length - used.filter((m) => m === a).length)[0];
-      return { ...player, solved: results.length, cost: sum(results.map((r) => r[2])), time: sum(results.map((r) => r[3])), effort: results[0]?.[1], favourite };
-    })
-    .filter((player) => player.solved > 0)
-    .sort((a, b) => b.solved - a.solved || a.cost - b.cost || a.time - b.time);
+  const results = challengeId
+    ? attemptsFor(challengeId).filter(hasScore).sort(byRank).slice(0, 1)
+    : data.challenges.map(({ id }) => bestFor(id)).filter(Boolean);
+  if (results.length === 0) return [];
+  const used = results.map(modelOf);
+  const uses = (model) => used.filter((m) => m === model).length;
+  return [{
+    name: playerName(), me: true, best: results[0], solved: results.filter(isSolved).length, model: [...used].sort((a, b) => uses(b) - uses(a))[0],
+    cost: total(results.map((a) => a.run.estimatedCostUsd)), time: seconds(sum(results.map((a) => a.run.durationMs))),
+  }];
 }
 
-function leaderboard(challengeId, limit = Infinity) {
-  const rows = rankings(challengeId).map((row, i) => ({ ...row, rank: i + 1 }));
-  if (rows.length === 0) return noResults("You haven't solved this yet.");
-  const columns = [
-    ["Rank", (p) => p.rank],
-    ["Player", (p) => el("span", { class: "player" },
-      el("span", { class: `avatar${p.me ? " you" : ""}`, "aria-hidden": "true" }, p.name[0]),
-      p.me ? el("a", { href: "#/profile" }, "You") : p.name)],
-    ...(challengeId ? [] : [["Solved", (p) => `${p.solved}/${data.challenges.length}`, "num"]]),
-    [challengeId ? "Est. API cost" : "Total est. cost", (p) => cost(p.cost), "num"],
-    ["Time", (p) => `${p.time.toFixed(1)}s`, "num"],
-    [challengeId ? "Model" : "Main model", (p) => modelName(p.favourite)],
-    ...(challengeId ? [["Effort", (p) => p.effort]] : []),
-  ];
-  return table(columns, rows.slice(0, limit), (p) => (p.me ? { class: "me" } : {}));
+const player = (p) => (p.me ? el("a", { href: "#/profile" }, p.name) : p.name);
+const RANK = { label: "Rank", cell: (_, i) => el("span", { class: "rk" }, i + 1) };
+const noRank = () => noResults("No ranking yet", "You appear here after your first pass. Pass every test, then bring the cost down.");
+
+function rankTable(rows, challengeId) {
+  return table([
+    { ...RANK, width: "9%" },
+    { label: "Player", cell: player, head: true, width: "29%" },
+    challengeId ? { label: "Tests", cell: (p) => tests(p.best), kind: "num", width: "11%" }
+      : { label: "Solved", cell: (p) => `${p.solved}/${data.challenges.length}`, kind: "num", width: "11%" },
+    { label: challengeId ? "Est. API cost" : "Total est. API cost", cell: (p) => price(p.cost), kind: "num", width: "19%" },
+    { label: challengeId ? "Time" : "Total time", cell: (p) => p.time, kind: "num", width: "13%" },
+    { label: challengeId ? "Model" : "Main model", cell: (p) => p.model, width: "19%" },
+  ], rows, { name: "ranks", rowProps: (p) => ({ class: p.me && "me" }) });
+}
+
+/** Your top attempts on the challenge you have tried most, to show how ranking works. Null until there are two to rank. */
+function topAttempts() {
+  const [ranked] = data.challenges.map(({ id }) => attemptsFor(id).filter(hasScore).sort(byRank)).sort((a, b) => b.length - a.length);
+  if (!ranked || ranked.length < 2) return null;
+  const { challengeId } = ranked[0];
+  return el("div", { class: "stack tight" },
+    el("div", { class: "row between" }, el("strong", {}, "How your attempts rank"),
+      el("span", { class: "sm" }, el("a", { href: `#/challenge/${challengeId}/submissions` }, titleOf(challengeId)), ", est. API cost")),
+    el("ol", { class: "rankex" }, ranked.slice(0, 3).map((a, i) => el("li", {},
+      el("span", { class: "r" }, i + 1), el("span", {}, el("strong", {}, `${modelOf(a)}, ${effortOf(a)}`), el("small", {}, `${tests(a)} tests`)),
+      plates(a.run.estimatedCostUsd, isBest(a) ? "best" : "")))));
+}
+
+function hero() {
+  const attempts = topAttempts();
+  return el("section", { class: "hero" }, el("div", { class: !attempts && "alone" },
+    el("div", { class: "stack" }, el("h1", {}, "Pass every test. Spend the least."),
+      el("p", {}, "You don't write the code, an AI model does. Pick the model, write one prompt, and hidden tests grade its single attempt.")),
+    attempts));
+}
+
+function challengeRow({ id, title, difficulty }) {
+  const attempts = attemptsFor(id);
+  const solved = attempts.some(isSolved);
+  const best = bestFor(id);
+  const status = solved ? badge("plain st ok", "Solved") : attempts.length ? badge("plain st tr", "Attempted") : badge("plain st ng", "Not tried");
+  const score = best ? plates(best.run.estimatedCostUsd, "flat best", "Your best estimated API cost")
+    : attempts.length > 0 && el("span", { class: "muted sm" }, solved ? NONE : "No pass yet");
+  return el("li", {}, el("a", { href: `#/challenge/${id}` }, signedOut()
+    ? [el("span", { class: "ti" }, title), level(difficulty),
+      svg({ width: 16, height: 16, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", "stroke-width": 1.8 }, [["path", { d: "M6 3l5 5-5 5" }]])]
+    : [status, el("span", { class: "ti" }, title), level(difficulty), el("span", { class: "co" }, score)]));
+}
+
+function leaderboardPanel() {
+  const rows = rankings("").slice(0, 5);
+  if (rows.length === 0) return panel(el("h2", {}, "Leaderboard"), muted("You appear here after your first pass."));
+  return el("section", { class: "panel" },
+    el("div", { class: "row between panel-head" }, el("h2", {}, "Leaderboard"), el("a", { class: "sm", href: "#/leaderboard" }, "See all")),
+    table([
+      { ...RANK, width: "20%" },
+      { label: "Player", cell: (p) => [player(p), el("span", { class: "sub" }, `${p.solved} solved`)], head: true, width: "44%" },
+      { label: "Total est. cost", cell: (p) => price(p.cost), kind: "num", width: "36%" },
+    ], rows, { rowProps: (p) => ({ class: p.me && "me" }) }),
+    el("p", { class: "sm muted panel-note" }, "Only you for now. There is no public ranking yet."));
 }
 
 function challengesPage() {
   const rows = data.challenges.filter((c) =>
-    c.title.toLowerCase().includes(filter.text.toLowerCase()) && (!filter.difficulty || c.difficulty === filter.difficulty));
-  const columns = [
-    ["Status", (c) => solvedMark(c.id)],
-    ["Challenge", (c) => el("a", { href: `#/challenge/${c.id}` }, c.title), "title"],
-    ["Difficulty", (c) => level(c.difficulty)],
-    ["Your best", (c) => { const best = bestFor(c.id); return best ? cost(best.run.estimatedCostUsd) : "–"; }, "num"],
-  ];
-  const list = el("div", {});
-  const search = el("input", { type: "search", placeholder: "Search challenges", "aria-label": "Search challenges", value: filter.text,
-    oninput: (event) => { filter.text = event.target.value; render(); const next = document.querySelector("input[type=search]"); next.focus(); next.setSelectionRange(filter.text.length, filter.text.length); } });
-  list.append(rows.length
-    ? table(columns, rows, (c) => opens(`#/challenge/${c.id}`))
-    : el("p", { class: "muted" }, "No challenges match."));
+    c.title.toLowerCase().includes(filter.text.trim().toLowerCase()) && (!filter.difficulty || c.difficulty === filter.difficulty));
+  const change = (next) => { Object.assign(filter, next); render(); };
+  const side = signedOut()
+    ? [panel(el("h2", {}, "Your results are private"), muted("Sign in to see which challenges you've solved, your best cost on each, and where you rank."),
+        signInButton(), note("Reading the challenges needs no account."))]
+    : [progressPanel(), leaderboardPanel()];
 
-  return el("div", { class: "stack" },
-    el("div", {}, el("h1", {}, "Challenges"), el("p", { class: "muted" }, "Solve each one with the cheapest model and prompt you can.")),
-    el("div", { class: "columns" },
-      card(el("div", { class: "row" }, search,
-        select("Difficulty", filter.difficulty, [["", "All difficulties"], ["easy", "Easy"], ["medium", "Medium"], ["hard", "Hard"]], (v) => { filter.difficulty = v; render(); })), el("br"), list),
-      el("div", { class: "stack" }, progressCard(),
-        card(el("div", { class: "row apart" }, el("h2", {}, "Leaderboard"), el("a", { href: "#/leaderboard" }, "See all")), el("br"),
-          rankings("").length
-            ? el("div", { class: "levels" }, rankings("").slice(0, 5).map((p, i) => el("div", {}, el("span", {}, `${i + 1}. ${p.name}`), cost(p.cost))))
-            : noResults("You haven't solved a challenge yet.")))));
+  return [hero(), el("div", { class: "page" }, el("div", { class: "side" },
+    el("section", { class: "stack", "aria-label": "Challenges" },
+      el("div", { class: "row between" }, el("h2", { class: "list-title" }, `${data.challenges.length} Python challenges`),
+        data.challenges.some(({ id }) => bestFor(id)) && el("span", { class: "muted sm" }, "Yellow is your best est. API cost")),
+      el("div", { class: "bar" },
+        el("div", { class: "grow" }, el("input", { class: "in", id: "search", type: "search", placeholder: "Search by title", "aria-label": "Search challenges", value: filter.text,
+          oninput: (event) => change({ text: event.target.value }) })),
+        el("div", { class: "seg", role: "group", "aria-label": "Difficulty" }, ["", ...DIFFICULTIES].map((difficulty) =>
+          el("button", { type: "button", id: `show-${difficulty || "all"}`, "aria-pressed": String(filter.difficulty === difficulty), onclick: () => change({ difficulty }) },
+            difficulty ? capital(difficulty) : "All")))),
+      el("div", { class: "panel clip" }, rows.length
+        ? el("ul", { class: `list ${signedOut() ? "open" : ""}` }, rows.map(challengeRow))
+        : empty("No challenges match", "Nothing here fits your search and difficulty together. Search looks at titles only.",
+            el("button", { type: "button", class: "btn quiet", onclick: () => { change({ text: "", difficulty: "" }); document.querySelector("#search").focus(); } }, "Clear search and filter")))),
+    el("aside", { class: "stack loose" }, side)))];
 }
 
-function submissions(attempts, challengeId) {
+/** Your attempts that match the model filter, and the control that sets it. */
+function filterByModel(attempts) {
   const models = [...new Set(attempts.map(modelOf))].sort();
   if (!models.includes(modelFilter)) modelFilter = "";
-  const rows = attempts.filter((a) => !modelFilter || modelOf(a) === modelFilter);
-  // Costs only compare within a challenge, so the combined view keeps each one's results together.
-  const position = (a) => data.challenges.findIndex((c) => c.id === a.challengeId);
-  if (order === "best") rows.sort((a, b) => position(a) - position(b) || byRank(a, b));
+  return {
+    rows: attempts.filter((a) => !modelFilter || modelOf(a) === modelFilter),
+    control: [el("label", { class: "lab", for: "model-filter" }, "Model"),
+      select("model-filter", modelFilter, [["", "All models"], ...models.map((m) => [m, m])], (v) => { modelFilter = v; render(); })],
+  };
+}
 
-  if (attempts.length === 0) {
-    return el("div", { class: "stack" }, noResults(account
-      ? "No submissions yet. To see your runs here, sign in on the command line too: npm run arena -- login"
-      : "No submissions yet. Write a prompt and run the command to make your first one."));
+/** Shown to a signed-in player with no results, who may only be signed in here. */
+const signInHint = () => (account ? " To see your runs here, sign in on the command line too: npm run arena -- login" : "");
+
+function submissionsPage() {
+  if (data.attempts.length === 0) {
+    return el("div", { class: "page" }, el("h1", {}, "Submissions"), el("div", { class: "panel" }, noResults("No submissions yet",
+      `Pick a challenge, copy its command and run it in your terminal. The result shows here after a refresh.${signInHint()}`,
+      el("a", { class: "btn", href: "#/" }, "Choose a challenge"))));
   }
+  const { rows, control } = filterByModel(data.attempts);
   const columns = [
-    ["Result", (a) => el("a", { href: `#/run/${a.id}` }, verdict(a))],
-    ["Tests", tests, "num"],
-    ...(challengeId ? [] : [["Challenge", (a) => titleOf(a.challengeId)]]),
-    ...(challengeId ? [] : [["Provider", (a) => providerName(a.provider)], ["Harness", (a) => harnessName(a.harness)]]),
-    ["Model", modelOf],
-    ["Effort", (a) => a.effort ?? "default"],
-    ["Est. API cost", (a) => cost(a.run.estimatedCostUsd), "num"],
-    ["Time", (a) => seconds(a.run.durationMs), "num"],
-    ...(challengeId ? [] : [["Prompt", (a) => a.prompt, "prompt"]]),
-    ["Submitted", (a) => shortDate(a.createdAt)],
+    { label: "Result", cell: (a) => el("a", { class: "cell-link", href: `#/run/${a.id}` }, result(a)), sortBy: (a) => verdict(a)[1], width: "12.5%" },
+    { label: "Tests", cell: tests, kind: "num", sortBy: (a) => (hasScore(a) ? a.grade.passed / a.grade.total : null), width: "6%" },
+    { label: "Challenge", cell: (a) => el("a", { href: `#/run/${a.id}` }, titleOf(a.challengeId)), head: true, sortBy: (a) => titleOf(a.challengeId), width: "15%" },
+    { label: "Est. API cost", cell: (a) => [isBest(a) && bestTag(), price(a.run.estimatedCostUsd)], kind: "num", sortBy: (a) => a.run.estimatedCostUsd, width: "12%" },
+    { label: "Time", cell: (a) => seconds(a.run.durationMs), kind: "num", sortBy: (a) => a.run.durationMs, width: "6.5%" },
+    { label: "Model and effort", cell: (a) => [el("strong", {}, modelOf(a)), el("span", { class: "sub" }, effortOf(a))], sortBy: modelOf, width: "12.5%" },
+    { label: "Provider and harness", cell: (a) => [providerName(a.provider), el("span", { class: "sub" }, harnessName(a.harness))], width: "12.5%" },
+    { label: "Prompt", cell: (a) => el("span", { class: "clip2 muted" }, a.prompt), width: "17%" },
+    { label: "Date", cell: (a) => day(a.createdAt), kind: "num", sortBy: (a) => a.createdAt, width: "6%" },
+  ];
+  return el("div", { class: "page all" },
+    el("div", { class: "row between" }, el("h1", {}, "Submissions"),
+      el("div", { class: "row controls" }, el("span", { class: "muted" }, plural(rows.length, "submission")), control)),
+    el("div", { class: "panel wide" }, table(columns, rows, { name: "all", sort: sorting.all, rowProps: (a) => opens(`#/run/${a.id}`) })));
+}
+
+function submissionsTab(attempts) {
+  if (attempts.length === 0) {
+    return noResults("No submissions yet", `Set up a run, copy the command and run it in your terminal. Every attempt is listed here, passed or not.${signInHint()}`);
+  }
+  const { rows, control } = filterByModel(attempts);
+  const columns = [
+    { label: "Result", cell: (a) => [el("a", { class: "cell-link", href: `#/run/${a.id}` }, result(a)), el("span", { class: "sub" }, hasScore(a) ? `${tests(a)} tests` : "No score")], width: "32%" },
+    { label: "Model", cell: (a) => [el("strong", {}, modelOf(a)), el("span", { class: "sub" }, `${effortOf(a)}, `, el("span", { class: "brk" }, day(a.createdAt)))], width: "30%" },
+    { label: "Est. API cost", cell: (a) => [price(a.run.estimatedCostUsd), isBest(a) && el("span", { class: "under" }, bestTag())], kind: "num", sortBy: (a) => a.run.estimatedCostUsd, width: "22%" },
+    { label: "Time", cell: (a) => seconds(a.run.durationMs), kind: "num hide-sm", sortBy: (a) => a.run.durationMs, width: "16%" },
   ];
   return el("div", { class: "stack" },
-    el("div", { class: "row" },
-      select("Sort by", order, [["best", "Correct first, then cheapest"], ["newest", "Newest first"]], (v) => { order = v; render(); }),
-      select("Model", modelFilter, [["", "All models"], ...models.map((m) => [m, m])], (v) => { modelFilter = v; render(); })),
-    rows.length ? table(columns, rows, (a) => opens(`#/run/${a.id}`)) : null,
-    data.unreadable > 0 && el("p", { class: "muted small" }, `${plural(data.unreadable, "run folder")} not shown: still running, stopped early, or unreadable.`));
+    el("div", { class: "row between" }, el("p", {}, el("strong", {}, plural(rows.length, "submission")), " ", el("span", { class: "muted" }, "on this challenge")),
+      el("div", { class: "row controls" }, control)),
+    el("div", { class: "panel" }, table(columns, rows, { sort: sorting.challenge, rowProps: (a) => opens(`#/run/${a.id}`) })));
+}
+
+function grid(efforts, models, cell) {
+  return el("div", { class: "wide" }, el("table", { class: "cmp" },
+    el("thead", {}, el("tr", {}, el("th", { scope: "col" }, el("span", { class: "sr" }, "Model")), efforts.map((effort) => el("th", { scope: "col" }, effort)))),
+    el("tbody", {}, models.map((model) => el("tr", {}, el("th", { scope: "row" }, model), efforts.map((effort) => cell(model, effort)))))));
 }
 
 /** Average cost for each model and effort, from your own runs. */
-function comparison(attempts) {
+function compareTab(attempts) {
   const priced = attempts.filter((a) => a.run.estimatedCostUsd !== null);
-  if (priced.length === 0) return el("p", { class: "muted" }, "Run this challenge with a few models or effort levels to compare them here.");
+  if (priced.length === 0) {
+    if (signedOut()) return noResults();
+    return [empty("Nothing to compare yet", "Each model and effort you try fills one square, with its average cost and how often it passed. Two different setups are enough to start comparing."),
+      grid(EFFORTS, MODELS.map(modelName), () => el("td", { class: "none" }))];
+  }
   const listed = (name) => (MODELS.map(modelName).indexOf(name) + 1 || Infinity);
   const models = [...new Set(priced.map(modelOf))].sort((a, b) => (listed(a) === listed(b) ? a.localeCompare(b) : listed(a) - listed(b)));
-  const cells = [...EFFORTS, "default"]
-    .map((effort) => ({ effort, cells: models.map((m) => {
-      const runs = priced.filter((a) => modelOf(a) === m && (a.effort ?? "default") === effort);
-      return runs.length ? { runs, passed: runs.filter(isSolved).length, average: sum(runs.map((a) => a.run.estimatedCostUsd)) / runs.length } : null;
-    }) }))
-    .filter((row) => row.cells.some(Boolean));
-  const correct = cells.flatMap((row) => row.cells).filter((c) => c && c.passed === c.runs.length);
-  const cheapest = Math.min(...correct.map((c) => c.average));
+  const efforts = priced.some((a) => a.effort === null) ? [...EFFORTS, "default"] : EFFORTS;
+  const setups = models.flatMap((model) => efforts.map((effort) => {
+    const runs = priced.filter((a) => modelOf(a) === model && effortOf(a) === effort);
+    return { model, effort, runs, passed: runs.filter(isSolved).length, average: sum(runs.map((a) => a.run.estimatedCostUsd)) / runs.length };
+  }));
+  const winner = setups.filter((s) => s.runs.length > 0 && s.passed === s.runs.length).sort((a, b) => a.average - b.average)[0];
+  const passes = ({ passed, runs }) => `${passed} of ${runs.length} passed`;
+  const cell = (model, effort) => {
+    const setup = setups.find((s) => s.model === model && s.effort === effort);
+    const { runs, passed, average } = setup;
+    if (runs.length === 0) return el("td", { class: "none" }, "Not tried");
+    return el("td", { class: setup === winner ? "win" : passed === runs.length && "all" },
+      el("span", { class: "c" }, cost(average)), el("span", { class: "p" }, passes(setup)),
+      el("span", { class: "pips", "aria-hidden": "true" }, runs.map((a) => el("i", { class: isSolved(a) && "y" }))));
+  };
   return el("div", { class: "stack" },
-    el("p", { class: "muted" }, "Average estimated cost per run across all your prompts. The cheapest setup that always passed is highlighted."),
-    el("div", { class: "scroll" }, el("table", { class: "matrix" },
-      el("thead", {}, el("tr", {}, el("th", { scope: "col" }, "Effort"), models.map((m) => el("th", { scope: "col" }, m)))),
-      el("tbody", {}, cells.map((row) => el("tr", {}, el("th", { scope: "row" }, row.effort), row.cells.map((c) =>
-        c ? el("td", { class: c.average === cheapest && correct.includes(c) ? "best" : undefined }, el("strong", {}, cost(c.average)),
-          el("span", { class: `small ${c.passed === c.runs.length ? "good" : "bad"}` }, `${c.passed} of ${c.runs.length} passed`)) : el("td", { class: "muted" }, "–"))))))));
+    winner
+      ? el("div", { class: "board pad row between winner" },
+          el("div", {}, el("p", { class: "lab" }, "Cheapest setup that always passed"), el("h2", {}, `${winner.model} at ${winner.effort}`),
+            note(`${passes(winner)}. Average est. API cost.`)),
+          plates(winner.average, "best"))
+      : muted("No setup has passed every time yet."),
+    grid(efforts, models, cell),
+    note("Each cell shows the average est. API cost of your runs, passed or not. A green outline means every run passed; yellow is the cheapest of those."));
+}
+
+function leaderboardTab(id) {
+  const rows = rankings(id);
+  if (rows.length === 0) return noResults("No ranking yet", "Your best attempt appears here once it has a score.");
+  return el("div", { class: "stack" },
+    muted("Ranked by highest score, then lowest est. API cost, then shortest time."),
+    el("div", { class: "panel" }, table([
+      { ...RANK, width: "12%" },
+      { label: "Player", cell: (p) => [player(p), el("span", { class: "sub" }, `${p.model}, ${effortOf(p.best)}`)], head: true, width: "34%" },
+      { label: "Tests", cell: (p) => tests(p.best), kind: "num", width: "16%" },
+      { label: "Est. API cost", cell: (p) => price(p.cost), kind: "num", width: "22%" },
+      { label: "Time", cell: (p) => p.time, kind: "num", width: "16%" },
+    ], rows, { rowProps: (p) => ({ class: p.me && "me" }) })),
+    note("There is no public ranking yet, so only your best attempt appears here."));
+}
+
+/** Your newest result on this challenge, or what will go there. */
+function latestBoard(latest) {
+  if (signedOut()) {
+    return el("div", { class: "board latest" }, el("h2", {}, "Sign in to see your results"), signInButton("solid-inv"), note("Results are private. Anyone can read the challenges."));
+  }
+  if (!latest) {
+    return el("div", { class: "board latest" }, el("h2", {}, "No attempts yet"),
+      el("span", { class: "plates blank", "aria-hidden": "true" }, el("b", {}, "$"), el("i"), el("b", {}, "."), dots(4)),
+      note("Your first result goes on this board: tests passed, and what it cost."));
+  }
+  const best = isBest(latest);
+  return el("div", { class: "board latest" },
+    el("div", { class: "row" }, result(latest), el("strong", {}, hasScore(latest) ? `${tests(latest)} tests` : "No score")),
+    plates(latest.run.estimatedCostUsd, best ? "best" : ""),
+    note(best ? "Latest submission, and your cheapest pass. " : `Latest submission. ${verdict(latest)[2]} `,
+      latest.run.estimatedCostUsd === null && "Est. API cost not reported. ", `${setupOf(latest)}. `, el("a", { href: `#/run/${latest.id}` }, "See details")));
 }
 
 const quote = (text) => `'${text.replaceAll("'", `'\\''`)}'`;
 
 function composer(challenge) {
-  const command = () => `npm run arena -- run ${challenge.id} --provider ${draft.provider} --harness ${draft.harness} --model ${draft.model} --effort ${draft.effort} --prompt ${quote(draft.prompt)}`;
-  const preview = el("pre", { class: "wrap" }, command());
-  const update = (key) => (value) => { draft[key] = value; preview.textContent = command(); };
+  const command = () => [`npm run arena -- run ${challenge.id}`, `--provider ${draft.provider}`, `--harness ${draft.harness}`,
+    `--model ${draft.model}`, `--effort ${draft.effort}`, `--prompt ${quote(draft.prompt)}`].join(" \\\n  ");
+  const preview = el("pre", { class: "wrap", tabindex: "0" });
+  const hint = el("p", { class: "sm muted" });
+  const refresh = el("button", { type: "button", id: "refresh-results", onclick: load }, "Refresh results");
+  const copy = copyButton(command, "Copy command", "", () => { copied = command(); show(); });
+  const show = () => {
+    const done = copied === command();
+    preview.textContent = command();
+    copy.textContent = done ? "Copied" : "Copy command";
+    refresh.className = done ? "btn" : "btn quiet";
+    hint.textContent = done
+      ? "Copied. Paste it into your terminal. When the run finishes there, come back and refresh."
+      : "The run happens on your computer. Your result shows here after a refresh.";
+  };
+  show();
+  const update = (key) => (value) => { draft[key] = value; show(); };
   const { harnesses, models } = CHOICES[draft.provider];
   const changeProvider = (provider) => {
     Object.assign(draft, { provider, harness: CHOICES[provider].harnesses[0], model: CHOICES[provider].models[0] });
     render();
-    document.querySelector('.composer [aria-label="Provider"]')?.focus();
   };
-  const latest = attemptsFor(challenge.id)[0];
-  return el("div", { class: "pane" }, el("div", { class: "tabs" }, el("h2", {}, "Your prompt")), el("div", { class: "body stack" },
-    el("div", { class: "composer" },
-      el("div", { class: "pair" },
-        el("label", {}, "Provider", select("Provider", draft.provider, Object.keys(CHOICES).map((p) => [p, providerName(p)]), changeProvider)),
-        el("label", {}, "Harness", select("Harness", draft.harness, harnesses.map((h) => [h, harnessName(h)]), update("harness"))),
-        el("label", {}, "Model", select("Model", draft.model, models.map((m) => [m, modelName(m)]), update("model"))),
-        el("label", {}, "Effort", select("Effort", draft.effort, EFFORTS.map((e) => [e, e]), update("effort")))),
-      el("label", {}, "Prompt", el("textarea", { spellcheck: "false", value: draft.prompt, oninput: (event) => update("prompt")(event.target.value) })),
-      el("p", { class: "muted small" }, "The model gets your exact words, plus task.md and solution.py. Mention task.md so it knows where to look.")),
-    el("div", { class: "row apart" }, el("h3", {}, "Run it in your terminal"), copyButton(command, "Copy command")),
-    preview,
-    latest && el("div", { class: "row apart" }, el("h3", {}, "Latest submission"), el("a", { href: `#/run/${latest.id}` }, "Open")),
-    latest && keyStats(latest)));
+  const field = (id, label, value, options, onchange) => el("div", { class: "field" }, el("label", { for: id }, label), select(id, value, options, onchange));
+  const step = (number, title, ...children) => el("div", { class: "step" }, el("span", { class: "n", "aria-hidden": "true" }, number), el("div", {}, el("h2", {}, title), ...children));
+
+  return el("section", { class: "right", "aria-label": "Your attempt" },
+    latestBoard(attemptsFor(challenge.id)[0]),
+    step(1, "Choose the setup", el("div", { class: "four" },
+      field("provider", "Provider", draft.provider, Object.keys(CHOICES).map((p) => [p, providerName(p)]), changeProvider),
+      field("harness", "Harness", draft.harness, harnesses.map((h) => [h, harnessName(h)]), update("harness")),
+      field("model", "Model", draft.model, models.map((m) => [m, modelName(m)]), update("model")),
+      field("effort", "Effort", draft.effort, EFFORTS.map((e) => [e, e]), update("effort")))),
+    step(2, el("label", { for: "prompt" }, "Write the prompt"),
+      el("textarea", { class: "in", id: "prompt", rows: "5", spellcheck: "false", value: draft.prompt, oninput: (event) => update("prompt")(event.target.value) })),
+    step(3, "Run it in your terminal",
+      el("div", { class: "codebox cmd" }, el("div", { class: "codehead" }, el("span", {}, "Command"), copy), preview),
+      el("div", { class: "after", "aria-live": "polite" }, hint, refresh)));
 }
 
-function keyStats(attempt) {
-  const { run } = attempt;
-  return el("dl", { class: "stats" }, [
-    ["Result", verdict(attempt)], ["Tests", tests(attempt)], ["Est. API cost", cost(run.estimatedCostUsd)],
-    ["Time", seconds(run.durationMs)], ["Model", modelOf(attempt), "small"], ["Effort", attempt.effort ?? "default", "small"],
-  ].map(([label, value, kind]) => el("div", {}, el("dt", {}, label), el("dd", { class: kind }, value))));
-}
-
-function challengePage(id, tab = "description") {
+function challengePage(id, tab) {
   const challenge = challengeOf(id);
   if (!challenge) return missing("This challenge doesn't exist.");
   const attempts = attemptsFor(id);
   const tabs = {
-    description: ["Description", () => el("div", { class: "stack" },
-      el("div", {}, el("h1", {}, challenge.title),
-        el("p", { class: "row muted" }, level(challenge.difficulty), [plural(challenge.testCount, "test"), "Python", `Version ${challenge.version}`].map(muted))),
-      markdown(challenge.task))],
-    submissions: [`Submissions (${attempts.length})`, () => submissions(attempts, id)],
-    compare: ["Compare models", () => comparison(attempts)],
-    leaderboard: ["Leaderboard", () => leaderboard(id)],
+    description: ["Description", () => markdown(challenge.task)],
+    submissions: ["Submissions", () => submissionsTab(attempts)],
+    compare: ["Compare models", () => compareTab(attempts)],
+    leaderboard: ["Leaderboard", () => leaderboardTab(id)],
   };
-  const current = Object.hasOwn(tabs, tab) ? tab : "description";
-  return el("div", { class: "workspace" },
-    el("div", { class: "pane" },
-      el("nav", { class: "tabs", "aria-label": "Challenge" }, Object.entries(tabs).map(([key, [label]]) =>
-        el("a", { href: `#/challenge/${id}/${key}`, "aria-current": key === current ? "page" : undefined }, label))),
-      el("div", { class: "body" }, tabs[current][1]())),
+  const current = Object.hasOwn(tabs, tab ?? "") ? tab : "description";
+  const panes = el("div", { class: `panes v-${view}` },
+    el("section", { class: "left", "aria-label": "Challenge" },
+      el("div", { class: "lefthead" }, el("h1", {}, challenge.title),
+        el("div", { class: "meta" }, level(challenge.difficulty),
+          [plural(challenge.testCount, "hidden test"), capital(challenge.language), `Version ${challenge.version}`].map((text) => el("span", {}, text))),
+        el("nav", { class: "tabs", "aria-label": "Challenge sections" }, Object.entries(tabs).map(([key, [label]]) =>
+          el("a", { href: `#/challenge/${id}/${key}`, "aria-current": key === current ? "page" : undefined }, label)))),
+      el("div", { class: "tabbody" }, tabs[current][1]())),
     composer(challenge));
+  const switches = el("div", { class: "paneswitch" }, [["task", "Challenge"], ["prompt", "Your attempt"]].map(([key, label]) =>
+    el("button", { type: "button", "aria-pressed": String(view === key), onclick: (event) => {
+      view = key;
+      panes.className = `panes v-${key}`;
+      panes.scrollTop = 0;
+      for (const button of switches.children) button.setAttribute("aria-pressed", String(button === event.currentTarget));
+    } }, label)));
+  return [panes, switches];
 }
 
 function leaderboardPage() {
-  return el("div", { class: "stack" },
-    el("div", {}, el("h1", {}, "Leaderboard"), el("p", { class: "muted" }, "Most challenges solved, then the lowest total cost of each player's best correct runs.")),
-    card(el("div", { class: "row" }, select("Challenge", board, [["", "All challenges"], ...data.challenges.map((c) => [c.id, c.title])], (v) => { board = v; render(); })), el("br"), leaderboard(board)));
+  const rows = rankings(board);
+  const [first] = rows;
+  const control = select("board", board, [["", "Overall"], ...data.challenges.map((c) => [c.id, c.title])], (v) => { board = v; render(); });
+  control.classList.add("long");
+  const summary = (p) => (board
+    ? `${tests(p.best)} tests in ${p.time}, with ${p.model} at ${effortOf(p.best)}`
+    : `${p.solved} of ${data.challenges.length} solved in ${p.time}, mostly with ${p.model}`);
+  return el("div", { class: "page ranks" },
+    el("div", { class: "row between" }, el("h1", {}, "Leaderboard"), el("div", { class: "row controls" }, el("label", { class: "lab", for: "board" }, "Show"), control)),
+    first
+      ? [el("div", { class: "board row between leader" },
+          el("div", {}, el("p", { class: "lab" }, rows.length === 1 ? "In first place, and alone for now" : "In first place"), el("h2", {}, first.name), muted(summary(first))),
+          el("div", { class: "stack" }, el("span", { class: "lab" }, board ? "Est. API cost" : "Total est. API cost"), plates(first.cost, first.solved ? "best" : ""))),
+        el("div", { class: "stack" }, el("div", { class: "panel wide" }, rankTable(rows, board)),
+          muted(`There is no public ranking yet, so only you appear here. ${board
+            ? "The highest score ranks first, then lowest cost, then shortest time."
+            : "Most solved ranks first, then lowest total cost, then shortest time. Totals count your best attempt on each solved challenge."}`))]
+      : el("div", { class: "panel" }, noRank()));
 }
 
 function profilePage() {
   if (signedOut()) {
-    return card(el("h1", {}, "Your profile"), el("br"), el("p", { class: "muted" }, "Sign in to see your results and progress. Other players can't see them."), el("br"), signInButton());
+    return el("div", { class: "page" }, el("h1", {}, "Your profile"),
+      el("div", { class: "panel" }, empty("Your results are private", "Sign in to see your results and progress. Other players can't see them.", signInButton())));
   }
-  const graded = data.attempts.filter((a) => a.grade && a.grade.passed !== null);
-  const models = [...new Set(graded.map(modelOf))].sort();
-  const costs = (list) => list.map((a) => a.run.estimatedCostUsd).filter((c) => c !== null);
-  const rate = (list) => (list.length ? `${Math.round((100 * list.filter(isSolved).length) / list.length)}%` : "–");
-  return el("div", { class: "stack" },
-    el("div", { class: "row" }, el("span", { class: "avatar you big", "aria-hidden": "true" }, initial()),
-      el("div", {}, el("h1", {}, account ? account.user.name : "Your profile"),
-        el("p", { class: "muted" }, account ? "Signed in with GitHub. Other players can't see your results." : "Everything here comes from your saved runs.")),
-      account && el("button", { type: "button", onclick: async () => { await account.signOut(); load(); } }, "Sign out")),
-    el("div", { class: "columns" },
-      el("div", { class: "stack" },
-        card(el("h2", {}, "Overview"), el("dl", { class: "stats" }, [
-          ["Submissions", number(data.attempts.length)], ["Pass rate", rate(graded)],
-          ["Total est. API cost", cost(sum(costs(data.attempts)))], ["Agent turns", number(sum(data.attempts.map((a) => a.run.agentTurns ?? 0)))],
-        ].map(([label, value]) => el("div", {}, el("dt", {}, label), el("dd", {}, value))))),
-        card(el("h2", {}, "Models you've used"), models.length
-          ? table([
-              ["Model", (m) => m.name], ["Runs", (m) => m.runs.length, "num"], ["Pass rate", (m) => rate(m.runs), "num"],
-              ["Average est. cost", (m) => (costs(m.runs).length ? cost(sum(costs(m.runs)) / costs(m.runs).length) : NONE), "num"],
-            ], models.map((name) => ({ name, runs: graded.filter((a) => modelOf(a) === name) })))
-          : el("p", { class: "muted" }, "No graded runs yet."))),
-      progressCard()));
+  const { attempts } = data;
+  const graded = attempts.filter(hasScore);
+  const turns = total(attempts.map((a) => a.run.agentTurns));
+  const partial = turns !== null && attempts.some((a) => a.run.agentTurns === null);
+  const models = [...new Set(attempts.map(modelOf))]
+    .map((name) => ({ name, runs: attempts.filter((a) => modelOf(a) === name) }))
+    .sort((a, b) => b.runs.length - a.runs.length || a.name.localeCompare(b.name));
+  const reported = (value) => (value === null ? el("span", { class: "nr" }, NONE) : number(value));
+  return el("div", { class: "page" },
+    el("div", { class: "row between" },
+      el("div", { class: "row person" }, account && el("span", { class: "avatar big", "aria-hidden": "true" }, initials()),
+        el("div", {}, el("h1", {}, account ? account.user.name : "Your profile"), muted(account ? "Signed in with GitHub" : "Everything here comes from your saved runs."))),
+      account && el("button", { type: "button", class: "btn quiet", onclick: async () => { await account.signOut(); load(); } }, "Sign out")),
+    el("div", { class: "board totals" }, el("dl", { class: "stats" }, [
+      ["Submissions", number(attempts.length)], ["Pass rate", graded.length ? `${Math.round((100 * graded.filter(isSolved).length) / graded.length)}%` : "–"],
+      ["Total est. API cost", cost(total(attempts.map((a) => a.run.estimatedCostUsd)))], ["Agent turns", number(turns)],
+    ].map(([label, value]) => el("div", {}, el("dt", {}, label), el("dd", {}, value),
+      label === "Agent turns" && partial && el("dd", { class: "note" }, "Only runs that report them. Codex doesn't."))))),
+    el("div", { class: "side" },
+      el("section", { class: "stack" }, el("h2", {}, "Models you've used"), el("div", { class: "panel wide" }, models.length
+        ? table([
+            { label: "Model", cell: (m) => [m.name, el("span", { class: "sub" }, harnessName(m.runs[0].harness))], head: true, width: "28%" },
+            { label: "Submissions", cell: (m) => m.runs.length, kind: "num", width: "17%" },
+            { label: "Passed", cell: (m) => `${m.runs.filter(isSolved).length} of ${m.runs.length}`, kind: "num", width: "15%" },
+            { label: "Est. API cost", cell: (m) => price(total(m.runs.map((a) => a.run.estimatedCostUsd))), kind: "num", width: "21%" },
+            { label: "Agent turns", cell: (m) => reported(total(m.runs.map((a) => a.run.agentTurns))), kind: "num", width: "19%" },
+          ], models, { name: "models" })
+        : empty("No submissions yet", "The models you run show here, with how often they passed and what they cost.", el("a", { class: "btn", href: "#/" }, "Choose a challenge")))),
+      el("aside", {}, progressPanel())));
+}
+
+/** How much a best run saved over the cheapest pass before it. */
+function gain(attempt) {
+  if (!isBest(attempt)) return null;
+  const earlier = attemptsFor(attempt.challengeId)
+    .filter((a) => isSolved(a) && a.run.estimatedCostUsd !== null && a.createdAt < attempt.createdAt)
+    .map((a) => a.run.estimatedCostUsd);
+  const previous = Math.min(...earlier);
+  const saved = previous - attempt.run.estimatedCostUsd;
+  return earlier.length && saved > 0 ? el("p", { class: "gain" }, `${cost(saved)} cheaper than your previous best, ${cost(previous)}.`) : null;
 }
 
 function runPage(id) {
   const attempt = data.attempts.find((a) => a.id === id);
   if (!attempt) return missing("This submission doesn't exist.");
   const { run, grade } = attempt;
-  const facts = [
-    ["Run status", { completed: "Completed", failed: "Failed", timed_out: "Timed out" }[run.status] ?? run.status],
-    ["Model used", run.models.join(", ") || NONE], ["Model requested", attempt.requestedModel],
-    ["Effort requested", attempt.effort ?? "Model default"], ["User prompts", number(attempt.userPrompts)], ["Agent turns", number(run.agentTurns)],
-    ["Input tokens", number(run.tokens.input)], ["Output tokens", number(run.tokens.output)],
-    ["Cache read tokens", number(run.tokens.cacheRead)], ["Cache write tokens", number(run.tokens.cacheWrite)],
-    ["Started", date(attempt.createdAt)], ["Mode", attempt.mode], ["Provider", providerName(attempt.provider)], ["Harness", harnessName(attempt.harness)],
-    ["Challenge version", attempt.challengeVersion], ["Run ID", attempt.id],
+  const scored = hasScore(attempt);
+  const missed = scored ? grade.total - grade.passed : 0;
+  const best = isBest(attempt);
+  const { input, output, cacheRead, cacheWrite } = run.tokens;
+  const language = challengeOf(attempt.challengeId)?.language;
+  const counts = [input, output, cacheRead, cacheWrite];
+  const details = [
+    ["Submission", attempt.id], ["Submitted", date(attempt.createdAt)], ["Run status", { completed: "Completed", failed: "Failed", timed_out: "Timed out" }[run.status] ?? run.status],
+    ["Mode", attempt.mode], ["Challenge version", attempt.challengeVersion], ["Language", language ? capital(language) : null],
+    ["Provider", providerName(attempt.provider)], ["Harness", harnessName(attempt.harness)],
+    ["Model used", run.models.join(", ") || null], ["Model requested", attempt.requestedModel], ["Effort", attempt.effort ?? "Model default"],
+    ["Input tokens", input], ["Cached input tokens", cacheRead], ["Cache write tokens", cacheWrite], ["Output tokens", output],
+    ["Total tokens", counts.includes(null) ? null : sum(counts)], ["User prompts", attempt.userPrompts], ["Agent turns", run.agentTurns],
+    ["Agent time", seconds(run.durationMs)], ["Cost basis", "API prices, estimate"],
   ];
-  return el("div", { class: "stack" },
-    el("p", {}, el("a", { href: `#/challenge/${attempt.challengeId}/submissions` }, `← ${titleOf(attempt.challengeId)}`)),
-    card(el("h1", {}, "Submission"),
-      run.error && el("p", { class: "bad" }, run.error), el("br"), keyStats(attempt), el("br"),
-      el("p", { class: "muted small" }, "Cost is an estimate at API prices, not a subscription charge.")),
-    grade?.failures.length ? card(el("h2", {}, "What failed"), el("ul", { class: "failures" }, grade.failures.map((f) => el("li", {}, el("code", {}, f.test), el("br"), muted(f.message))))) : null,
-    grade?.error && card(el("h2", {}, "Grading error"), el("pre", { class: "wrap" }, grade.error)),
-    card(el("div", { class: "row apart" }, el("h2", {}, "Initial prompt"), copyButton(() => attempt.prompt)), el("br"), el("pre", { class: "wrap" }, attempt.prompt)),
-    card(el("div", { class: "row apart" }, el("h2", {}, "Solution"), attempt.solution !== null && copyButton(() => attempt.solution)), el("br"),
-      attempt.solution === null ? el("p", { class: "muted" }, "The agent left no solution file.") : el("pre", {}, attempt.solution)),
-    card(el("h2", {}, "All metadata"), el("dl", { class: "facts" }, facts.map(([label, value]) => el("div", {}, el("dt", {}, label), el("dd", {}, String(value))))),
-      attempt.hasRawResult && [el("br"), el("a", { href: `/raw/${attempt.id}`, target: "_blank" }, "Open Claude Code's unmodified output")]));
+  const section = (title, ...children) => el("section", { class: "stack tight" }, el("h2", {}, title), ...children);
+
+  return el("div", { class: "page" },
+    el("div", { class: "board shero" },
+      el("div", { class: "stack" },
+        el("div", { class: "row" }, result(attempt, "big"), best && bestTag("New best cost")),
+        el("h1", {}, titleOf(attempt.challengeId)),
+        el("div", { class: "row" }, el("strong", { class: "score" }, scored ? `${tests(attempt)} tests passed` : "No score"),
+          scored && el("span", { class: "tests", "aria-hidden": "true" }, dots(grade.passed), Array.from({ length: missed }, () => el("i", { class: "x" })))),
+        gain(attempt)),
+      el("div", { class: "stack tight" }, el("span", { class: "lab" }, "Est. API cost"), plates(run.estimatedCostUsd, best ? "best hang" : "")),
+      el("dl", { class: "facts" }, [["Model", modelOf(attempt)], ["Effort", effortOf(attempt)], ["Time", seconds(run.durationMs)], ["Submitted", date(attempt.createdAt)]]
+        .map(([label, value]) => el("div", {}, el("dt", {}, label), el("dd", {}, value))))),
+    el("div", { class: "side" },
+      el("div", { class: "stack roomy" },
+        run.error && failure("The agent reported an error.", run.error),
+        missed > 0
+          ? el("section", { class: "stack" }, el("h2", {}, `${plural(missed, "test")} did not pass`),
+              grade.failures.length > 0 && el("div", { class: "panel" }, el("ul", { class: "fails" }, grade.failures.map((f) =>
+                el("li", {}, el("span", { class: "nm" }, f.test), el("pre", { tabindex: "0" }, f.message))))))
+          : el("section", { class: "stack snug" }, el("h2", {}, "Tests"), muted(isSolved(attempt) ? `All ${plural(grade.total, "hidden test")} passed.` : verdict(attempt)[2])),
+        grade?.error && section("Grading error", codeBox(grade.error, { wrap: true })),
+        section("Prompt", codeBox(attempt.prompt, { title: el("span", {}, plural(attempt.prompt.length, "character")), wrap: true })),
+        section("Solution", attempt.solution === null ? muted("The agent left no solution file.") : codeBox(attempt.solution, { title: el("span", { class: "mono" }, "solution.py") }))),
+      el("aside", { class: "stack" },
+        el("a", { class: "btn", href: `#/challenge/${attempt.challengeId}` }, "Try this challenge again"),
+        el("section", { class: "panel pad" }, el("h2", { class: "metal-title" }, "Run details"),
+          el("dl", { class: "metal" }, details.map(([label, value]) => el("div", {}, el("dt", {}, label),
+            el("dd", {}, value === null ? el("span", { class: "nr" }, NONE) : typeof value === "number" ? number(value) : value))))),
+        attempt.hasRawResult && el("a", { class: "sm", href: `/raw/${attempt.id}`, target: "_blank" }, `Open ${harnessName(attempt.harness)}'s unmodified output`))));
 }
 
-const missing = (message) => card(el("h1", {}, "Not found"), el("p", {}, message), el("br"), el("a", { href: "#/" }, "Show all challenges"));
+const missing = (message) => el("div", { class: "page" }, el("div", { class: "panel" }, empty("Not found", message, el("a", { class: "btn", href: "#/" }, "Show all challenges"))));
 
 // --- Routing ---
+
+/** Runs `draw`, which replaces the page, and puts the focus and the attempt pane's scroll position back. */
+function keepPlace(draw) {
+  const { id, selectionStart } = document.activeElement;
+  const scrolled = document.querySelector(".right")?.scrollTop ?? 0;
+  draw();
+  const right = document.querySelector(".right");
+  if (right) right.scrollTop = scrolled;
+  const next = id && document.getElementById(id);
+  if (!next || next === document.activeElement) return;
+  next.focus({ preventScroll: true });
+  if (typeof selectionStart === "number") next.setSelectionRange(selectionStart, selectionStart);
+}
 
 function render() {
   const [, kind = "", id = "", tab] = location.hash.split("/");
   const pages = {
     "": challengesPage,
     challenge: () => challengePage(id, tab),
-    submissions: () => el("div", { class: "stack" }, el("h1", {}, "Submissions"), card(submissions(data.attempts))),
+    submissions: submissionsPage,
     leaderboard: leaderboardPage,
     profile: profilePage,
     run: () => runPage(id),
   };
   const section = { challenge: "", run: "submissions" }[kind] ?? kind;
-  document.querySelector("#nav").replaceChildren(...[["", "Challenges"], ["submissions", "Submissions"], ["leaderboard", "Leaderboard"]].map(([key, label]) =>
-    el("a", { href: `#/${key}`, "aria-current": key === section ? "page" : undefined }, label)));
-  document.querySelector("#account").replaceChildren(accountArea());
-  main.classList.toggle("wide", kind === "challenge");
-  main.replaceChildren(Object.hasOwn(pages, kind) ? pages[kind]() : missing("This page doesn't exist."));
-  if (account?.error) main.prepend(el("p", { class: "bad notice", role: "alert" }, account.error));
+  const page = Object.hasOwn(pages, kind) ? pages[kind]() : missing("This page doesn't exist.");
+  const error = account?.error && el("div", { class: "notice" },
+    failure("GitHub sign-in didn't finish.", `${account.error} You can keep reading the challenges.`, signInButton("quiet small", "Sign in again")));
+  keepPlace(() => {
+    document.querySelector("#nav").replaceChildren(...[["", "Challenges"], ["submissions", "Submissions"], ["leaderboard", "Leaderboard"]].map(([key, label]) =>
+      el("a", { href: `#/${key}`, "aria-current": key === section ? "page" : undefined }, label)));
+    document.querySelector("#account").replaceChildren(...accountArea());
+    document.body.classList.toggle("ws", kind === "challenge" && challengeOf(id) !== undefined);
+    main.replaceChildren(...[error, page].flat().filter(Boolean));
+  });
 }
 
 async function load() {
+  const before = data?.attempts.length;
   try {
     data = await loadData();
   } catch (error) {
-    return main.replaceChildren(card(el("h1", {}, "Couldn't load the challenges"), el("p", {}, error.message)));
+    document.body.classList.remove("ws");
+    return main.replaceChildren(el("div", { class: "page" },
+      failure("The challenges didn't load.", error.message, el("button", { type: "button", class: "btn quiet small", onclick: load }, "Try again"))));
   }
+  if (data.attempts.length !== before) copied = null; // the run it was copied for has arrived
   render();
 }
 

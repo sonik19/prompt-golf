@@ -8,20 +8,22 @@ import { ArenaError } from "../core/errors.ts";
 export const UI_DIR = join(import.meta.dirname, "..", "..", "ui");
 /** Prompts and solutions are untrusted text, so nothing but the page's own files may run or load. */
 export const contentSecurityPolicy = (connect = "'self'") =>
-  `default-src 'none'; script-src 'self'; style-src 'self'; connect-src ${connect}; frame-ancestors 'none'`;
+  `default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src ${connect}; frame-ancestors 'none'`;
 export const FILES: Record<string, [file: string, type: string]> = {
   "/": ["index.html", "text/html"],
   "/app.js": ["app.js", "text/javascript"],
   "/style.css": ["style.css", "text/css"],
   "/data.js": ["data.js", "text/javascript"],
+  "/archivo.woff2": ["archivo.woff2", "font/woff2"],
+  "/red-hat-mono.woff2": ["red-hat-mono.woff2", "font/woff2"],
 };
 
 /** Serves a read-only page to this computer only. Resolves once it is listening. */
 export function startServer(store: ResultStore, port: number): Promise<{ url: string; close: () => void }> {
   const server = createServer(async (request, response) => {
-    const send = (status: number, type: string, body: string) => {
+    const send = (status: number, type: string, body: string | Buffer) => {
       response.writeHead(status, {
-        "Content-Type": `${type}; charset=utf-8`,
+        "Content-Type": type.startsWith("font/") ? type : `${type}; charset=utf-8`,
         "Cache-Control": "no-store",
         "X-Content-Type-Options": "nosniff",
         "Content-Security-Policy": contentSecurityPolicy(),
@@ -37,7 +39,7 @@ export function startServer(store: ResultStore, port: number): Promise<{ url: st
     try {
       const path = (request.url ?? "/").split("?")[0]!;
       const file = Object.hasOwn(FILES, path) ? FILES[path] : undefined;
-      if (file) return send(200, file[1], readFileSync(join(UI_DIR, file[0]), "utf8"));
+      if (file) return send(200, file[1], readFileSync(join(UI_DIR, file[0])));
       if (path === "/api/data") {
         const [challenges, results] = await Promise.all([store.challenges(), store.list()]);
         return send(200, "application/json", JSON.stringify({ challenges, ...results }));

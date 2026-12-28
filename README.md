@@ -43,7 +43,7 @@ npm run arena -- grade latest-render path/to/solution.py
 npm run arena -- ui
 ```
 
-Challenges and results are stored in Supabase. `login` signs you in with GitHub in your browser, and your runs are then saved to your account, where only you and the project's owner can see them. `run` and `grade` download the challenge and its tests, so they need you to be signed in. `list` and `show` do not, and `logout` signs you out. The login is kept in `~/.arena/session.json`. To work without Supabase, put `--root .` before the command: it uses this folder's challenges and keeps results on this computer.
+Challenges and results are stored in Supabase. `login` signs you in with GitHub in your browser, and your runs are then saved to your account, where only you and the project's owner can see them. `run` and `grade` download the challenge and its tests, so they need you to be signed in. `list` and `show` do not, and `logout` signs you out. The login is kept in `~/.arena/session.json`. To work without Supabase, put `--root .` before the command: it uses this folder's challenges and keeps results on this computer. The site (`ui`) always reads from Supabase, so it does not show those results.
 
 `challenges/` and `grader/` are where challenges are written. Runs use the versions in Supabase, so publish your changes with `npm run arena -- push`. Only the project's owner can do that: it needs the Supabase secret key in `.env` (see `.env.example`), which gives full access to the database, so keep it on your own computer.
 
