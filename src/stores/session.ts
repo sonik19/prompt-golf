@@ -5,11 +5,11 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { ArenaError, InfrastructureError } from "../core/errors.ts";
+import { SpendBenchError, InfrastructureError } from "../core/errors.ts";
 import { PROJECT_URL, PUBLISHABLE_KEY } from "./project.ts";
 
 /** Holds the user's login, so agents must not see it. */
-export const SESSION_FILE = join(homedir(), ".arena", "session.json");
+export const SESSION_FILE = join(homedir(), ".spendbench", "session.json");
 
 const SIGN_IN_LIMIT_MS = 5 * 60_000;
 /** Renews a token this long before it expires, so that it lasts for the request it is meant for. */
@@ -29,7 +29,7 @@ export function openBrowser(url: string): void {
   spawn(command, [url], { stdio: "ignore", detached: true }).on("error", () => {}).unref();
 }
 
-const page = (message: string) => `<!doctype html><meta charset="utf-8"><title>AI Arena</title><p style="font: 18px system-ui; margin: 20vh auto; text-align: center">${message}</p>`;
+const page = (message: string) => `<!doctype html><meta charset="utf-8"><title>SpendBench</title><p style="font: 18px system-ui; margin: 20vh auto; text-align: center">${message}</p>`;
 
 /** The user's GitHub sign-in, through Supabase. */
 export class Session {
@@ -89,7 +89,7 @@ export class Session {
   /** A working login, renewed if needed. Throws if the user has to sign in. */
   async current(): Promise<{ accessToken: string; name: string }> {
     const saved = this.read();
-    if (!saved) throw new ArenaError("Sign in first: arena login");
+    if (!saved) throw new SpendBenchError("Sign in first: spendbench login");
     const fresh = ({ expiresAt }: SavedSession) => expiresAt - MARGIN_S > Date.now() / 1000;
     if (fresh(saved)) return saved;
     const renewed = await this.requestToken("refresh_token", { refresh_token: saved.refreshToken });
@@ -97,7 +97,7 @@ export class Session {
     // Each refresh token works once, so a run at the same time may have used this one and saved the next.
     const latest = this.read();
     if (latest && fresh(latest)) return latest;
-    throw new ArenaError("Your sign-in has expired. Sign in again: arena login");
+    throw new SpendBenchError("Your sign-in has expired. Sign in again: spendbench login");
   }
 
   /** Signs in with GitHub in the browser, which then returns to a one-time address on this computer. Returns the user's name. */
@@ -120,21 +120,21 @@ export class Session {
         if (searchParams.get("error")) {
           send(200, "Sign-in did not finish. You can close this tab and try again.");
           const reason = searchParams.get("error") === "access_denied" ? "was cancelled" : `failed: ${searchParams.get("error_description") || searchParams.get("error")}`;
-          return finish(() => reject(new ArenaError(`Sign-in ${reason}`)));
+          return finish(() => reject(new SpendBenchError(`Sign-in ${reason}`)));
         }
         try {
           const code = searchParams.get("code");
           const session = code && (await this.requestToken("pkce", { auth_code: code, code_verifier: verifier }));
           // Keeps waiting, since the real sign-in may still be on its way.
           if (!session) return send(400, "This sign-in link is not valid.");
-          send(200, "You are signed in to AI Arena. You can close this tab.");
+          send(200, "You are signed in to SpendBench. You can close this tab.");
           finish(() => resolve(session.name));
         } catch (error) {
           send(502, "Sign-in did not finish. You can close this tab and try again.");
           finish(() => reject(error));
         }
       });
-      const timer = setTimeout(() => finish(() => reject(new ArenaError("Sign-in took too long. Try again."))), limitMs);
+      const timer = setTimeout(() => finish(() => reject(new SpendBenchError("Sign-in took too long. Try again."))), limitMs);
       server.on("error", (error) => finish(() => reject(new InfrastructureError(`Could not wait for the sign-in: ${error.message}`))));
       server.listen(0, "127.0.0.1", () => {
         const redirect = `http://127.0.0.1:${(server.address() as AddressInfo).port}/callback`;

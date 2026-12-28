@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
-import { ArenaError } from "../core/errors.ts";
+import { SpendBenchError } from "../core/errors.ts";
 
 /** What every agent tool needs to start. Harnesses add their own settings and sign-in variables. */
 const BASE_ENV = [
@@ -13,16 +13,16 @@ export function agentEnv(extra: string[]): Record<string, string> {
 }
 
 export function requireModelName(model: string): void {
-  if (!/^[\w][\w.:/@[\]-]*$/.test(model)) throw new ArenaError(`Invalid model name "${model}"`);
+  if (!/^[\w][\w.:/@[\]-]*$/.test(model)) throw new SpendBenchError(`Invalid model name "${model}"`);
 }
 
 export function requireVersion(name: string, bin: string, min: readonly [number, number, number], update: string): void {
   const { status, stdout, error } = spawnSync(bin, ["--version"], { encoding: "utf8", timeout: 15_000 });
-  if (error || status !== 0) throw new ArenaError(`${name} is not available. Run \`arena doctor\`.`);
+  if (error || status !== 0) throw new SpendBenchError(`${name} is not available. Run \`spendbench doctor\`.`);
   const found = /\b(\d+)\.(\d+)\.(\d+)/.exec(stdout)?.slice(1).map(Number);
   const difference = found?.map((part, i) => part - min[i]!).find((d) => d !== 0) ?? 0;
   if (!found || difference < 0) {
-    throw new ArenaError(
+    throw new SpendBenchError(
       `${name} ${min.join(".")} or later is required for its sandbox protections (found ${stdout.trim() || "unknown"}). Run \`${update}\`.`,
     );
   }
@@ -66,7 +66,7 @@ export function runAgent({ name, bin, args, cwd, env, prompt, timeoutMs }: Agent
     child.stderr.setEncoding("utf8").on("data", (chunk) => (stderr += chunk));
     child.on("error", (error) => {
       clearTimers();
-      reject(new ArenaError(`Could not start ${name}: ${error.message}`));
+      reject(new SpendBenchError(`Could not start ${name}: ${error.message}`));
     });
     child.on("close", () => {
       clearTimers();

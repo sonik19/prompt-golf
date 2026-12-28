@@ -3,10 +3,10 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Challenge } from "./challenges.ts";
 import type { Attempt, SavedAttempt } from "./contracts.ts";
-import { ArenaError } from "./errors.ts";
+import { SpendBenchError } from "./errors.ts";
 
 /** Under home rather than the system temp folder, because the sandbox hides home, and so earlier runs, from the agent. */
-export const RUNS_DIR = join(homedir(), ".arena", "runs");
+export const RUNS_DIR = join(homedir(), ".spendbench", "runs");
 
 export interface RunFolder {
   /** Holds the records of the run, out of the agent's reach. */
@@ -46,7 +46,7 @@ export function loadAttempt(runDir: string): Attempt {
     const raw = join(runDir, "raw-result.json");
     return { ...saved, ...origin(saved), run: { ...saved.run, rawOutput: existsSync(raw) ? readFileSync(raw, "utf8") : "" } };
   } catch (error) {
-    throw new ArenaError(`Cannot read a run from ${runDir}: ${(error as Error).message}`);
+    throw new SpendBenchError(`Cannot read a run from ${runDir}: ${(error as Error).message}`);
   }
 }
 

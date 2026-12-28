@@ -3,7 +3,7 @@ import { basename, join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import type { Challenge } from "../core/challenges.ts";
 import type { Attempt, Grader, HarnessResult, ResultStore } from "../core/contracts.ts";
-import { ArenaError } from "../core/errors.ts";
+import { SpendBenchError } from "../core/errors.ts";
 import { SESSION_FILE } from "../stores/session.ts";
 import { ENV_FILE } from "../stores/supabase.ts";
 import { selectHarness } from "../harnesses/index.ts";
@@ -26,7 +26,7 @@ async function ask(question: string): Promise<string> {
   const terminal = createInterface({ input: process.stdin, output: process.stderr });
   try {
     const cancelled = new Promise<never>((_, reject) => {
-      terminal.once("close", () => reject(new ArenaError("Cancelled")));
+      terminal.once("close", () => reject(new SpendBenchError("Cancelled")));
     });
     return (await Promise.race([terminal.question(question), cancelled])).trim();
   } finally {
@@ -36,23 +36,23 @@ async function ask(question: string): Promise<string> {
 
 async function readPrompt({ prompt, promptFile }: RunOptions): Promise<string> {
   if (prompt !== undefined && promptFile !== undefined) {
-    throw new ArenaError("Use either --prompt or --prompt-file, not both");
+    throw new SpendBenchError("Use either --prompt or --prompt-file, not both");
   }
   if (prompt !== undefined) return prompt;
   if (promptFile !== undefined) {
     try {
       return readFileSync(promptFile, "utf8");
     } catch (error) {
-      throw new ArenaError(`Cannot read prompt file: ${(error as Error).message}`);
+      throw new SpendBenchError(`Cannot read prompt file: ${(error as Error).message}`);
     }
   }
-  if (!process.stdin.isTTY) throw new ArenaError("Provide a prompt with --prompt or --prompt-file");
+  if (!process.stdin.isTTY) throw new SpendBenchError("Provide a prompt with --prompt or --prompt-file");
   return ask("Prompt: ");
 }
 
 async function readModel({ model }: RunOptions, provider: string): Promise<string> {
   if (model !== undefined) return model;
-  if (!process.stdin.isTTY) throw new ArenaError("Choose a model with --model");
+  if (!process.stdin.isTTY) throw new SpendBenchError("Choose a model with --model");
   return ask(`Model (${provider === "anthropic" ? "haiku, sonnet, opus, fable, or a full model name" : "full model name, such as gpt-6-luna"}): `);
 }
 
@@ -95,7 +95,7 @@ export async function storeAttempt(store: Pick<ResultStore, "save">, attempt: At
     await store.save(attempt);
     return true;
   } catch (error) {
-    console.error(`The result was not uploaded: ${(error as Error).message}\nIt is safe on this computer. Try again with: arena upload ${runDir}`);
+    console.error(`The result was not uploaded: ${(error as Error).message}\nIt is safe on this computer. Try again with: spendbench upload ${runDir}`);
     return false;
   }
 }
@@ -104,11 +104,11 @@ export async function storeAttempt(store: Pick<ResultStore, "save">, attempt: At
 export async function run(challenge: Challenge, grader: Grader, options: RunOptions, store: Pick<ResultStore, "save">): Promise<number> {
   const { harness, provider } = selectHarness(options.harness, options.provider);
   if (options.maxCost !== undefined && !harness.limitsCost) {
-    throw new ArenaError(`Harness "${harness.id}" cannot stop at a cost, so --max-cost would have no effect. Use --timeout instead.`);
+    throw new SpendBenchError(`Harness "${harness.id}" cannot stop at a cost, so --max-cost would have no effect. Use --timeout instead.`);
   }
   const model = await readModel(options, provider);
   const prompt = await readPrompt(options);
-  if (!prompt.trim()) throw new ArenaError("The prompt is empty");
+  if (!prompt.trim()) throw new SpendBenchError("The prompt is empty");
 
   // Before the model runs, so that a grading problem cannot waste a paid attempt.
   if (options.grade) await grader.prepare();

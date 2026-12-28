@@ -5,7 +5,7 @@ import { doctor } from "./commands/doctor.ts";
 import { grade } from "./commands/grade.ts";
 import { run, type RunOptions } from "./commands/run.ts";
 import { loadChallenge } from "./core/challenges.ts";
-import { ArenaError, InfrastructureError } from "./core/errors.ts";
+import { SpendBenchError, InfrastructureError } from "./core/errors.ts";
 import { loadAttempt } from "./core/workspace.ts";
 import { DockerGrader } from "./graders/docker.ts";
 import { LocalStore } from "./stores/local.ts";
@@ -13,7 +13,7 @@ import { openBrowser, Session } from "./stores/session.ts";
 import { SupabaseStore } from "./stores/supabase.ts";
 import { startServer } from "./ui/server.ts";
 
-const program = new Command("arena")
+const program = new Command("spendbench")
   .description("Find the most cost-effective model and prompt that solves a coding challenge.")
   .version("0.1.0")
   .option("--root <dir>", "use challenges/ and grader/ in this folder and keep results on this computer, without Supabase");
@@ -39,7 +39,7 @@ program
   .argument("<challenge>", "challenge id")
   .action(async (id: string) => {
     const found = (await store().challenges()).find((c) => c.id === id);
-    if (!found) throw new ArenaError(`Challenge "${id}" not found`);
+    if (!found) throw new SpendBenchError(`Challenge "${id}" not found`);
     console.log(found.task.trimEnd());
   });
 
@@ -89,11 +89,11 @@ program
   .description("browse the challenges and your results from Supabase in your browser")
   .option("--port <number>", "local port", portNumber, 4321)
   .action(async ({ port }: { port: number }) => {
-    if (root() !== undefined) throw new ArenaError("The site shows only what is in Supabase, so it doesn't work with --root.");
+    if (root() !== undefined) throw new SpendBenchError("The site shows only what is in Supabase, so it doesn't work with --root.");
     const source = new SupabaseStore();
     await source.check();
     const { url } = await startServer(source, port);
-    console.log(`AI Arena is running at ${url}\nOnly this computer can open it. Press Ctrl-C to stop.`);
+    console.log(`SpendBench is running at ${url}\nOnly this computer can open it. Press Ctrl-C to stop.`);
   });
 
 program
@@ -121,7 +121,7 @@ program
 program
   .command("upload")
   .description("save a run from this computer to your account, for example after a failed upload")
-  .argument("<folder>", "the run's folder in ~/.arena/runs")
+  .argument("<folder>", "the run's folder in ~/.spendbench/runs")
   .action(async (folder: string) => {
     const attempt = loadAttempt(resolve(folder));
     await new SupabaseStore().save(attempt);
@@ -145,7 +145,7 @@ program
 try {
   await program.parseAsync();
 } catch (error) {
-  if (!(error instanceof ArenaError)) throw error;
+  if (!(error instanceof SpendBenchError)) throw error;
   console.error(`error: ${error.message}`);
   process.exitCode = error instanceof InfrastructureError ? 2 : 1;
 }

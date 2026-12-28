@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import type { Challenge } from "../core/challenges.ts";
 import type { Grader, GradeResult } from "../core/contracts.ts";
-import { ArenaError } from "../core/errors.ts";
+import { SpendBenchError } from "../core/errors.ts";
 
 const MAX_FAILURES = 5;
 
@@ -26,7 +26,7 @@ export async function grade(challenge: Challenge, grader: Grader, file: string):
   try {
     solution = readFileSync(file, "utf8");
   } catch (error) {
-    throw new ArenaError(`Cannot read solution: ${(error as Error).message}`);
+    throw new SpendBenchError(`Cannot read solution: ${(error as Error).message}`);
   }
   const result = await grader.grade(challenge, solution);
   console.log(formatGrade(result));

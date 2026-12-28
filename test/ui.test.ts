@@ -13,7 +13,7 @@ import { exportSite } from "../src/ui/export.ts";
 import { startServer } from "../src/ui/server.ts";
 
 const ROOT = join(import.meta.dirname, "..");
-const runs = mkdtempSync(join(tmpdir(), "arena-test-"));
+const runs = mkdtempSync(join(tmpdir(), "spendbench-test-"));
 let url: string;
 let close: () => void;
 
@@ -52,7 +52,7 @@ test("serves tasks and saved runs, newest first, and counts unreadable ones", as
 });
 
 test("serves the page and raw results, and nothing else", async () => {
-  for (const path of ["/", "/app.js", "/data.js", "/style.css", "/archivo.woff2", "/red-hat-mono.woff2"]) assert.equal((await fetch(url + path)).status, 200, path);
+  for (const path of ["/", "/app.js", "/data.js", "/style.css", "/archivo.woff2", "/red-hat-mono.woff2", "/favicon.svg", "/favicon.ico", "/apple-touch-icon.png"]) assert.equal((await fetch(url + path)).status, 200, path);
   assert.equal(await (await fetch(`${url}/raw/new-1`)).text(), "raw bytes");
   for (const path of ["/raw/..%2f..", "/raw/nope", "/raw/in-progress", "/package.json", "/constructor"]) {
     assert.equal((await fetch(url + path)).status, 404, path);
@@ -88,7 +88,7 @@ test("reports a failing store without stopping", async () => {
 test("exports a public site that shows results only to a signed-in user", async (t) => {
   const out = join(runs, "site");
   exportSite(out);
-  assert.deepEqual(readdirSync(out).sort(), ["_headers", "app.js", "archivo.woff2", "config.js", "data.js", "index.html", "red-hat-mono.woff2", "style.css", "supabase.js"]);
+  assert.deepEqual(readdirSync(out).sort(), ["_headers", "app.js", "apple-touch-icon.png", "archivo.woff2", "config.js", "data.js", "favicon.ico", "favicon.svg", "index.html", "red-hat-mono.woff2", "style.css", "supabase.js"]);
   assert.match(readFileSync(join(out, "_headers"), "utf8"), /connect-src https:\/\/\w+\.supabase\.co;/);
   assert.match(readFileSync(join(out, "config.js"), "utf8"), /sb_publishable_/);
   assert.match(readFileSync(join(out, "index.html"), "utf8"), /supabase\.js"><\/script>\s*<script type="module" src="\/app\.js">/);

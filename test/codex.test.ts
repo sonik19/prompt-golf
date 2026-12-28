@@ -19,7 +19,7 @@ interface Options {
 
 /** A stand-in `codex` that records how it was called, then runs `body`. No model is used. */
 function fakeCodex(t: TestContext, body: string, { version = "codex-cli 0.179.0", sandbox = `path.endsWith("/allowed")` }: Options = {}) {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), "arena-test-")));
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "spendbench-test-")));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const [bin, log, workspaceDir, codexHome] = ["codex-real", "call.json", "workspace", "home"].map((name) => join(dir, name)) as [string, string, string, string];
   mkdirSync(workspaceDir);
@@ -43,8 +43,8 @@ ${body}`);
 }
 
 test("invokes Codex with isolation on and the prompt untouched", async (t) => {
-  process.env.ARENA_TEST_SECRET = "secret";
-  t.after(() => delete process.env.ARENA_TEST_SECRET);
+  process.env.SPENDBENCH_TEST_SECRET = "secret";
+  t.after(() => delete process.env.SPENDBENCH_TEST_SECRET);
   const { harness, request, dir, bin, call } = fakeCodex(t, print({ type: "turn.started" }, DONE));
   const result = await harness.run(request);
   assert.equal(result.status, "completed");
@@ -55,16 +55,16 @@ test("invokes Codex with isolation on and the prompt untouched", async (t) => {
   assert.equal(stdin, "--solve it");
   assert.equal(cwd, request.workspaceDir);
   assert.equal(started, bin, "must start the real file, not the link");
-  assert.equal(env.ARENA_TEST_SECRET, undefined);
+  assert.equal(env.SPENDBENCH_TEST_SECRET, undefined);
   assert.ok(env.TMPDIR.startsWith(join(dir, "codex-")) && env.TMPPREFIX.startsWith(env.TMPDIR));
   for (const flag of ["--ephemeral", "--ignore-user-config", "--ignore-rules", "--strict-config", "--no-subagents"]) assert.ok(args.includes(flag), flag);
   for (const flag of ["--sandbox", "-s", "--dangerously-bypass-approvals-and-sandbox"]) assert.ok(!args.includes(flag), flag);
   const settings = args.filter((_: string, i: number) => args[i - 1] === "-c");
   for (const setting of [
-    `default_permissions="arena"`, "permissions.arena.network.enabled=false", `approval_policy="never"`, `web_search="disabled"`,
+    `default_permissions="spendbench"`, "permissions.spendbench.network.enabled=false", `approval_policy="never"`, `web_search="disabled"`,
     `model_reasoning_effort="low"`, `shell_environment_policy.exclude=["CODEX_API_KEY"]`,
   ]) assert.ok(settings.includes(setting), setting);
-  const files = settings.find((s: string) => s.startsWith("permissions.arena.filesystem="));
+  const files = settings.find((s: string) => s.startsWith("permissions.spendbench.filesystem="));
   assert.ok(files.includes(`"/private/grader"="deny"`) && files.includes(`":slash_tmp"="deny"`) && files.includes(`${JSON.stringify(env.TMPDIR)}="write"`));
 
   assert.deepEqual(readdirSync(dir).filter((name) => name.startsWith("codex-") && name !== "codex-real"), [], "leaves no temp folder behind");

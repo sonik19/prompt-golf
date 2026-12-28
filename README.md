@@ -1,4 +1,6 @@
-# Arena · Starter challenge pack v1
+<img src="docs/logo.svg" alt="SpendBench" width="330">
+
+# SpendBench · Starter challenge pack v1
 
 479 Python challenges: three originals for the first livestream, 127 adapted from [Exercism](https://github.com/exercism/python), 82 from [ClassEval](https://huggingface.co/datasets/FudanSELab/ClassEval) and 267 from [BigCodeBench](https://huggingface.co/datasets/bigcode/bigcodebench) (see [the notices](THIRD_PARTY_NOTICES.md) for licences). No answers are bundled, but the tests and solutions of the adapted ones are public, so a model may have seen them. Prefer the originals for ranked contests.
 
@@ -41,53 +43,53 @@ Requires Node 22.18+, Docker, and at least one signed-in agent tool: Claude Code
 
 ### Setup and first run
 
-1. Install the `arena` command. Run the same line again later to update it.
+1. Install the `spendbench` command. Run the same line again later to update it.
 
    ```bash
-   curl -fsSL https://raw.githubusercontent.com/sonik19/prompt-golf/main/install.sh | sh
+   curl -fsSL https://raw.githubusercontent.com/sonik19/spendbench/main/install.sh | sh
    ```
 
 2. Sign in with GitHub, then check that Docker and your agent tool are ready:
 
    ```bash
-   arena login
-   arena doctor
+   spendbench login
+   spendbench doctor
    ```
 
 3. Make your first run, from any folder. It uses your own Claude Code or Codex account.
 
    ```bash
-   arena run latest-render --model haiku --prompt "Read task.md and implement solution.py."
+   spendbench run latest-render --model haiku --prompt "Read task.md and implement solution.py."
    ```
 
 4. See your result:
 
    ```bash
-   arena ui
+   spendbench ui
    ```
 
 ### Installation details
 
-The installer needs no `sudo`: the app goes in `~/.local/share/ai-arena`, with a link at `~/.local/bin/arena`. Delete those two to uninstall; your login and runs stay in `~/.arena`. In a checkout, `./install.sh` installs that copy instead, without its `.env`.
+The installer needs no `sudo`: the app goes in `~/.local/share/spendbench`, with a link at `~/.local/bin/spendbench`. Delete those two to uninstall; your login and runs stay in `~/.spendbench`. If you installed this when it was called AI Arena, the installer replaces the `arena` command and moves `~/.arena` to `~/.spendbench`. In a checkout, `./install.sh` installs that copy instead, without its `.env`.
 
-To work from a checkout without installing, run `npm install` once, then use `npm run arena --` in that folder in place of `arena`, for example `npm run arena -- login`.
+To work from a checkout without installing, run `npm install` once, then use `npm run spendbench --` in that folder in place of `spendbench`, for example `npm run spendbench -- login`.
 
 ### Commands
 
 ```bash
-arena list
-arena show latest-render
-arena run latest-render --harness codex --model gpt-6-luna --prompt "Read task.md and implement solution.py."
-arena grade latest-render path/to/solution.py
+spendbench list
+spendbench show latest-render
+spendbench run latest-render --harness codex --model gpt-6-luna --prompt "Read task.md and implement solution.py."
+spendbench grade latest-render path/to/solution.py
 ```
 
-Challenges and results are stored in Supabase. `login` signs you in with GitHub in your browser, and your runs are then saved to your account, where only you and the project's owner can see them. `run` and `grade` download the challenge and its tests, so they need you to be signed in. `list` and `show` do not, and `logout` signs you out. The login is kept in `~/.arena/session.json`. To work without Supabase, put `--root .` before the command: it uses this folder's challenges and keeps results on this computer. The site (`ui`) always reads from Supabase, so it does not show those results.
+Challenges and results are stored in Supabase. `login` signs you in with GitHub in your browser, and your runs are then saved to your account, where only you and the project's owner can see them. `run` and `grade` download the challenge and its tests, so they need you to be signed in. `list` and `show` do not, and `logout` signs you out. The login is kept in `~/.spendbench/session.json`. To work without Supabase, put `--root .` before the command: it uses this folder's challenges and keeps results on this computer. The site (`ui`) always reads from Supabase, so it does not show those results.
 
-`challenges/` and `grader/` are where challenges are written. Runs use the versions in Supabase, so publish your changes with `npm run arena -- push`. Only the project's owner can do that: it needs the Supabase secret key in `.env` (see `.env.example`), which gives full access to the database, so keep it on your own computer.
+`challenges/` and `grader/` are where challenges are written. Runs use the versions in Supabase, so publish your changes with `npm run spendbench -- push`. Only the project's owner can do that: it needs the Supabase secret key in `.env` (see `.env.example`), which gives full access to the database, so keep it on your own computer.
 
 Leave out `--model` or `--prompt` to be asked for them, or use `--prompt-file`. `--provider` is the service behind the model and `--harness` the agent tool that runs it; the choices are `anthropic` with `claude-code` (the default) and `openai` with `codex`. Give either one and the other follows. Set the reasoning effort with `--effort low|medium|high|xhigh|max`; it is saved with the run. The prompt is sent exactly as written, so it has to point the model at `task.md`.
 
-Each run is one fresh agent session. Its result is saved to your account, and its files stay in a new folder under `~/.arena/runs/`. If the upload fails, the run is not lost: `arena upload <folder>` tries again. The folder holds:
+Each run is one fresh agent session. Its result is saved to your account, and its files stay in a new folder under `~/.spendbench/runs/`. If the upload fails, the run is not lost: `spendbench upload <folder>` tries again. The folder holds:
 
 - `workspace/` is all the agent sees, and starts with only `task.md` and `solution.py`.
 - `run.json` holds your prompt, the solution, the test results and the metrics: actual model, tokens, estimated cost, elapsed time, user prompts and agent turns. `null` means the harness did not report a value.
@@ -98,13 +100,13 @@ The cost is an estimate of what the tokens would cost at API prices. It is not a
 Codex differs in a few ways:
 
 - It has no cost limit, so `--max-cost` is refused and only `--timeout` stops a run.
-- It reports tokens but no cost, so AI Arena estimates the cost from [OpenAI's API prices](https://developers.openai.com/api/docs/pricing) as listed in `src/harnesses/openai-prices.ts`. Other models show no cost.
+- It reports tokens but no cost, so SpendBench estimates the cost from [OpenAI's API prices](https://developers.openai.com/api/docs/pricing) as listed in `src/harnesses/openai-prices.ts`. Other models show no cost.
 - It does not report the model it actually used or its agent turns, and a run stopped by the time limit reports no tokens or cost.
-- It adds a personal `AGENTS.md` in your Codex folder to every prompt. AI Arena refuses to run while there is one, because it would affect your results.
+- It adds a personal `AGENTS.md` in your Codex folder to every prompt. SpendBench refuses to run while there is one, because it would affect your results.
 
-`arena ui` serves a local, read-only site at http://127.0.0.1:4321 with the challenges, your runs from Supabase, a comparison of models and effort levels, a leaderboard and your profile. Only your computer can reach it. Use `--port` to change the port.
+`spendbench ui` serves a local, read-only site at http://127.0.0.1:4321 with the challenges, your runs from Supabase, a comparison of models and effort levels, a leaderboard and your profile. Only your computer can reach it. Use `--port` to change the port.
 
-A public copy is at https://prompt-golf-arena.netlify.app. It reads the challenges from Supabase, so `push` updates them there at once. Visitors can sign in with GitHub, and see only their own results. To update the page itself, sign in with the Netlify CLI, then:
+A public copy is at https://spendbench.dev. It reads the challenges from Supabase, so `push` updates them there at once. Visitors can sign in with GitHub, and see only their own results. To update the page itself, sign in with the Netlify CLI, then:
 
 ```bash
 npm run build:site
