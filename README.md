@@ -31,26 +31,46 @@ Use two different prompts with identical model/settings first to demonstrate pro
 
 Requires Node 22.18+, Docker, and at least one signed-in agent tool: Claude Code 2.1.341+ or Codex CLI 0.179.0+. Runs on macOS, Linux or WSL2; the Codex sandbox has been tested on macOS only. See [the architecture and plan](docs/architecture.md) for how it works.
 
-To install the `arena` command, or update it later:
+### Setup and first run
+
+1. Install the `arena` command. Run the same line again later to update it.
+
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/sonik19/prompt-golf/main/install.sh | sh
+   ```
+
+2. Sign in with GitHub, then check that Docker and your agent tool are ready:
+
+   ```bash
+   arena login
+   arena doctor
+   ```
+
+3. Make your first run, from any folder. It uses your own Claude Code or Codex account.
+
+   ```bash
+   arena run latest-render --model haiku --prompt "Read task.md and implement solution.py."
+   ```
+
+4. See your result:
+
+   ```bash
+   arena ui
+   ```
+
+### Installation details
+
+The installer needs no `sudo`: the app goes in `~/.local/share/ai-arena`, with a link at `~/.local/bin/arena`. Delete those two to uninstall; your login and runs stay in `~/.arena`. In a checkout, `./install.sh` installs that copy instead, without its `.env`.
+
+To work from a checkout without installing, run `npm install` once, then use `npm run arena --` in that folder in place of `arena`, for example `npm run arena -- login`.
+
+### Commands
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/sonik19/prompt-golf/main/install.sh | sh
-```
-
-It needs no `sudo`: the app goes in `~/.local/share/ai-arena`, with a link at `~/.local/bin/arena`. Delete those two to uninstall; your login and runs stay in `~/.arena`. In a checkout, `./install.sh` installs that copy instead, without its `.env`. Then run it from any folder, for example `arena login`. The app shows commands in this form.
-
-To work from a checkout without installing, use `npm run arena --` in its folder wherever this page or the app says `arena`:
-
-```bash
-npm install
-npm run arena -- login
-npm run arena -- doctor
-npm run arena -- list
-npm run arena -- show latest-render
-npm run arena -- run latest-render --model haiku --prompt "Read task.md and implement solution.py."
-npm run arena -- run latest-render --harness codex --model gpt-6-luna --prompt "Read task.md and implement solution.py."
-npm run arena -- grade latest-render path/to/solution.py
-npm run arena -- ui
+arena list
+arena show latest-render
+arena run latest-render --harness codex --model gpt-6-luna --prompt "Read task.md and implement solution.py."
+arena grade latest-render path/to/solution.py
 ```
 
 Challenges and results are stored in Supabase. `login` signs you in with GitHub in your browser, and your runs are then saved to your account, where only you and the project's owner can see them. `run` and `grade` download the challenge and its tests, so they need you to be signed in. `list` and `show` do not, and `logout` signs you out. The login is kept in `~/.arena/session.json`. To work without Supabase, put `--root .` before the command: it uses this folder's challenges and keeps results on this computer. The site (`ui`) always reads from Supabase, so it does not show those results.

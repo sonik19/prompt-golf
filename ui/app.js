@@ -514,6 +514,24 @@ function latestBoard(latest) {
 
 const quote = (text) => `'${text.replaceAll("'", `'\\''`)}'`;
 
+const INSTALL = `curl -fsSL https://raw.githubusercontent.com/sonik19/prompt-golf/main/install.sh | sh
+arena login
+arena doctor`;
+
+/** Whether the install steps are open. Until the player chooses, they are open only if there are no results yet. */
+let installOpen;
+
+function installSteps() {
+  const details = el("details", { class: "install" },
+    el("summary", {}, "First time? Install Arena"),
+    el("p", { class: "sm muted" }, "You need Node.js 22.18 or later, Docker, and Claude Code or Codex, signed in. These commands install Arena, sign you in with GitHub and check that everything is ready."),
+    el("div", { class: "codebox" }, el("div", { class: "codehead" }, el("span", {}, "Install and sign in"), copyButton(() => INSTALL, "Copy install commands", "quiet")),
+      el("pre", { class: "wrap", tabindex: "0" }, INSTALL)));
+  details.open = installOpen ?? data.attempts.length === 0;
+  details.firstChild.addEventListener("click", () => { installOpen = !details.open; });
+  return details;
+}
+
 function composer(challenge) {
   const command = () => [`arena run ${challenge.id}`, `--provider ${draft.provider}`, `--harness ${draft.harness}`,
     `--model ${draft.model}`, `--effort ${draft.effort}`, `--prompt ${quote(draft.prompt)}`].join(" \\\n  ");
@@ -550,6 +568,7 @@ function composer(challenge) {
     step(2, el("label", { for: "prompt" }, "Write the prompt"),
       el("textarea", { class: "in", id: "prompt", rows: "5", spellcheck: "false", value: draft.prompt, oninput: (event) => update("prompt")(event.target.value) })),
     step(3, "Run it in your terminal",
+      installSteps(),
       el("div", { class: "codebox cmd" }, el("div", { class: "codehead" }, el("span", {}, "Command"), copy), preview),
       el("div", { class: "after", "aria-live": "polite" }, hint, refresh)));
 }

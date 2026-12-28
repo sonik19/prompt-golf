@@ -210,6 +210,9 @@ body.ws { height: 100dvh; min-height: 640px; display: flex; flex-direction: colu
 .step h2 { font-size: 18px; line-height: 28px; }
 .four { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 .cmd pre { max-height: 176px; }
+.install summary { width: fit-content; min-height: 28px; font-weight: 600; cursor: pointer; }
+.install[open] { padding-bottom: 6px; }
+.install>p { margin: 4px 0 10px; text-wrap: pretty; }
 .after { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .paneswitch { display: none; }
 @media (max-width: 1200px) {
