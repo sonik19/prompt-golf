@@ -276,7 +276,7 @@ function progressPanel() {
         const group = solved.filter((_, i) => data.challenges[i].difficulty === difficulty);
         return [el("dt", {}, level(difficulty)), el("dd", {}, `${group.filter(Boolean).length}/${group.length}`)];
       }))),
-    count === 0 && first && el("p", { class: "muted" }, "Nothing solved yet. The easy one is a good first run: ", el("a", { href: `#/challenge/${first.id}` }, first.title), "."));
+    count === 0 && first && el("p", { class: "muted" }, "Nothing solved yet. An easy one is a good first run: ", el("a", { href: `#/challenge/${first.id}` }, first.title), "."));
 }
 
 /** Players in order, overall or for one challenge. Only you, because there is no public ranking yet. */

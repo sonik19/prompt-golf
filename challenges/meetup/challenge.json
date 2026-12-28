@@ -1,0 +1,11 @@
+{
+  "id": "meetup",
+  "title": "Meetup",
+  "difficulty": "medium",
+  "version": 1,
+  "language": "python",
+  "entrypoint": "solution.py",
+  "function": "meetup",
+  "description": "task.md",
+  "test_count": 103
+}

@@ -1,0 +1,11 @@
+{
+  "id": "bcb-281",
+  "title": "Count IP addresses in logs",
+  "difficulty": "medium",
+  "version": 1,
+  "language": "python",
+  "entrypoint": "solution.py",
+  "function": "task_func",
+  "description": "task.md",
+  "test_count": 5
+}

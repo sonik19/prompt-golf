@@ -1,0 +1,38 @@
+# Back up a folder and delete it — Medium
+
+Implement `task_func` in solution.py as its docstring says. Keep the name, the signature and the imports: the tests may replace functions of these modules.
+
+```python
+import os
+import shutil
+
+
+def task_func(src_folder, backup_dir):
+    """
+    Backs up a given source folder to the specified backup directory, then deletes the source folder.
+    
+    Parameters:
+    src_folder (str): The path of the source folder to be backed up and deleted.
+    backup_dir (str): The path of the directory where the source folder will be backed up.
+    
+    Returns:
+    bool: True if the operation is successful, False otherwise.
+    
+    Requirements:
+    - os
+    - shutil
+    
+    Raises:
+    - ValueError: If the source folder does not exist.
+    - Exception: If an error occurs while deleting the source folder.
+    
+    Example:
+    >>> import tempfile
+    >>> src_folder = tempfile.mkdtemp()
+    >>> backup_dir = tempfile.mkdtemp()
+    >>> with open(os.path.join(src_folder, 'sample.txt'), 'w') as f:
+    ...     _ = f.write('This is a sample file.')
+    >>> task_func(src_folder, backup_dir)
+    True
+    """
+```

@@ -1,0 +1,11 @@
+{
+  "id": "baffling-birthdays",
+  "title": "Baffling Birthdays",
+  "difficulty": "hard",
+  "version": 1,
+  "language": "python",
+  "entrypoint": "solution.py",
+  "function": "estimated_probability_of_shared_birthday",
+  "description": "task.md",
+  "test_count": 17
+}

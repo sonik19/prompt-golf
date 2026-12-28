@@ -1,0 +1,38 @@
+# Add a key to every JSON file — Medium
+
+Implement `task_func` in solution.py as its docstring says. Keep the name, the signature and the imports: the tests may replace functions of these modules.
+
+```python
+import json
+import os
+import glob
+
+
+# Constants
+KEY = 'mynewkey'
+VALUE = 'mynewvalue'
+
+def task_func(directory):
+    """
+    Add a new key-value pair to all JSON files in a specific directory and save the updated JSON files.
+    
+    Specifically, the function searches for all JSON files within the provided directory and 
+    updates each JSON file by adding a new key-value pair ('mynewkey': 'mynewvalue') if the key 
+    doesn't already exist. The function modifies the JSON files in place.
+
+    Parameters:
+    directory (str): The directory containing the JSON files.
+
+    Returns:
+    int: The number of JSON files updated.
+
+    Requirements:
+    - json
+    - os
+    - glob
+
+    Example:
+    >>> task_func('./json_files') # Random test case with no JSON files
+    0
+    """
+```

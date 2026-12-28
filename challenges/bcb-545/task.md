@@ -1,0 +1,32 @@
+# Encode a random hex float — Medium
+
+Implement `task_func` in solution.py as its docstring says. Keep the name, the signature and the imports: the tests may replace functions of these modules.
+
+```python
+import codecs
+import random
+import struct
+
+KEYS = ['470FC614', '4A0FC614', '4B9FC614', '4C8FC614', '4D7FC614']
+
+def task_func(hex_keys=KEYS):
+    """
+    Generate a random float number from a list of hex strings and then encode the float number in utf-8.
+
+    Parameters:
+    hex_keys (list of str): A list of hexadecimal strings to choose from.
+    
+    Returns:
+    bytes: The utf-8 encoded float number.
+
+    Requirements:
+    - struct
+    - codecs
+    - random
+
+    Example:
+    >>> random.seed(42)
+    >>> task_func()
+    b'36806.078125'
+    """
+```

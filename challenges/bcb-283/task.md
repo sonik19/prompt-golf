@@ -1,0 +1,40 @@
+# Count values of a JSON key — Medium
+
+Implement `task_func` in solution.py as its docstring says. Keep the name, the signature and the imports: the tests may replace functions of these modules.
+
+```python
+import os
+import json
+from collections import Counter
+
+
+def task_func(json_files_path='./json_files/', key='name'):
+    """
+    Count the occurrence of a particular key in all json files in a specified directory 
+    and return a dictionary with the values of the specified key and their counts.
+    
+    Parameters:
+    - json_files_path (str): The path to the directory containing the JSON files. Default is './json_files/'.
+    - key (str): The key in the JSON files whose values need to be counted. Default is 'name'.
+    
+    Returns:
+    dict: A dictionary with values of the key as keys and their counts as values.
+    
+    Requirements:
+    - os
+    - json
+    - collections.Counter
+    
+    Example:
+    >>> import tempfile
+    >>> import json
+    >>> directory = tempfile.mkdtemp()
+    >>> data = [{'product': 'apple', 'quantity': 5}, {'product': 'banana', 'quantity': 3}]
+    >>> for i, d in enumerate(data):
+    ...     with open(f"{directory}/{i}.json", 'w') as file:
+    ...         json.dump(d, file)
+
+    >>> task_func(json_files_path=directory, key='product')
+    {'apple': 1, 'banana': 1}
+    """
+```

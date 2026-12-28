@@ -1,0 +1,11 @@
+{
+  "id": "class-big-num-calculator",
+  "title": "Big num calculator",
+  "difficulty": "medium",
+  "version": 1,
+  "language": "python",
+  "entrypoint": "solution.py",
+  "function": "BigNumCalculator",
+  "description": "task.md",
+  "test_count": 17
+}

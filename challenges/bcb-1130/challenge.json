@@ -1,0 +1,11 @@
+{
+  "id": "bcb-1130",
+  "title": "Hash every file in a folder",
+  "difficulty": "medium",
+  "version": 1,
+  "language": "python",
+  "entrypoint": "solution.py",
+  "function": "task_func",
+  "description": "task.md",
+  "test_count": 5
+}

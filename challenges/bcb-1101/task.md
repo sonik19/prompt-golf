@@ -1,0 +1,32 @@
+# Time every script in a folder — Medium
+
+Implement `task_func` in solution.py as its docstring says. Keep the name, the signature and the imports: the tests may replace functions of these modules.
+
+```python
+import subprocess
+import os
+import glob
+import time
+
+
+def task_func(test_dir):
+    """
+    Run all Python codes in a specific directory and return their execution times.
+
+    Parameters:
+    - script_path (str): Path to the directory for Python code(s) to be executed.
+    
+    Returns:
+    dict: A dictionary with the script names as keys and their execution times as values.
+
+    Requirements:
+    - subprocess
+    - os
+    - glob
+    - time
+
+    Example:
+    >>> task_func("/mnt/data/mix_files/")
+    {'script1.py': 0.04103803634643555, "script2.py": 5}
+    """
+```

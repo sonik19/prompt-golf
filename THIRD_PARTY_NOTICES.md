@@ -15,7 +15,9 @@ These challenges are adapted from [exercism/python](https://github.com/exercism/
 - `sgf-parsing`: [exercises/practice/sgf-parsing](https://github.com/exercism/python/tree/47f496967d2a1cde8ba7c6162dfeb124764182b8/exercises/practice/sgf-parsing)
 - `two-bucket`: [exercises/practice/two-bucket](https://github.com/exercism/python/tree/47f496967d2a1cde8ba7c6162dfeb124764182b8/exercises/practice/two-bucket)
 
-The tests in `grader/<id>/` are the originals with only the import changed. The task texts were rewritten to state the full interface, and the starter files raise `NotImplementedError`. The reference solutions are not included here. Unlike the original challenges in this pack, these tests and solutions are public, so a model may have seen them.
+and, converted by a script, the exercises of the same name in [exercises/practice](https://github.com/exercism/python/tree/47f496967d2a1cde8ba7c6162dfeb124764182b8/exercises/practice): `acronym`, `affine-cipher`, `all-your-base`, `allergies`, `alphametics`, `anagram`, `armstrong-numbers`, `atbash-cipher`, `baffling-birthdays`, `bank-account`, `binary-search`, `binary-search-tree`, `bob`, `bottle-song`, `camicia`, `change`, `circular-buffer`, `clock`, `collatz-conjecture`, `complex-numbers`, `crypto-square`, `custom-set`, `darts`, `diamond`, `difference-of-squares`, `dnd-character`, `dot-dsl`, `eliuds-eggs`, `etl`, `flatten-array`, `flower-field`, `food-chain`, `game-of-life`, `gigasecond`, `go-counting`, `grade-school`, `grains`, `grep`, `hamming`, `hello-world`, `high-scores`, `house`, `isbn-verifier`, `isogram`, `kindergarten-garden`, `knapsack`, `largest-series-product`, `leap`, `line-up`, `linked-list`, `list-ops`, `luhn`, `matching-brackets`, `matrix`, `meetup`, `nth-prime`, `ocr-numbers`, `palindrome-products`, `pangram`, `pascals-triangle`, `perfect-numbers`, `phone-number`, `pig-latin`, `pov`, `prime-factors`, `prism`, `protein-translation`, `proverb`, `pythagorean-triplet`, `queen-attack`, `rail-fence-cipher`, `raindrops`, `rational-numbers`, `rectangles`, `relative-distance`, `resistor-color`, `resistor-color-duo`, `resistor-color-tolerance`, `resistor-color-trio`, `reverse-string`, `rna-transcription`, `robot-name`, `robot-simulator`, `roman-numerals`, `rotational-cipher`, `run-length-encoding`, `saddle-points`, `satellite`, `save-the-cow`, `say`, `scale-generator`, `scrabble-score`, `secret-handshake`, `series`, `sieve`, `simple-cipher`, `simple-linked-list`, `space-age`, `spiral-matrix`, `split-second-stopwatch`, `square-root`, `state-of-tic-tac-toe`, `sublist`, `sum-of-multiples`, `swift-scheduling`, `tournament`, `transpose`, `triangle`, `twelve-days`, `two-fer`, `variable-length-quantity`, `word-count`, `word-search`, `wordy`, `yacht`, `zebra-puzzle`, `zipper`.
+
+The tests in `grader/<id>/` are the originals with only the import changed, except that `alphametics` leaves out one test that upstream skips. In the first list, the task texts were rewritten to state the full interface. In the second, they are the original texts with the interface, the expected errors and a few of the tests added. The starter files raise `NotImplementedError`. The reference solutions are not included here. Unlike the original challenges in this pack, these tests and solutions are public, so a model may have seen them.
 
 ```text
 MIT License
@@ -141,3 +143,37 @@ DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
+
+## ClassEval
+
+The 82 challenges whose id starts with `class-` are adapted from [ClassEval](https://huggingface.co/datasets/FudanSELab/ClassEval), revision `fef204b34e221f207f47904ee660bb920d4c5d1d`. The first line of each `grader/<id>/test_solution.py` names the original task. The tests have added imports. The class skeletons were repaired where they did not parse or left out something the tests use, and the starter files raise `NotImplementedError`. The reference solutions are not included here, but they are public.
+
+```text
+MIT License
+
+Copyright (c) 2023 NLP Group, Nanyang Technological University
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## BigCodeBench
+
+The 267 challenges whose id is `bcb-<number>` are adapted from the task `BigCodeBench/<number>` in [BigCodeBench](https://huggingface.co/datasets/bigcode/bigcodebench) v0.1.4, revision `b74c0d0bf70d2c0bc459be537895cca163007f1a`, by the BigCode project. They are licensed under the [Apache License 2.0](licenses/Apache-2.0.txt).
+
+Changes: added titles, difficulty levels and introductions; starter files that raise `NotImplementedError`; tests that import the solution, with a missing `import os` added and the removed method `assertEquals` replaced by `assertEqual`. The reference solutions are not included here, but they are public.

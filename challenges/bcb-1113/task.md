@@ -1,0 +1,29 @@
+# Count records per employee — Medium
+
+Implement `task_func` in solution.py as its docstring says. Keep the name, the signature and the imports: the tests may replace functions of these modules.
+
+```python
+import csv
+import collections
+
+def task_func(csv_file, emp_prefix='EMP$$'):
+    """
+    Count the number of records for each employee in a CSV file.
+    
+    Parameters:
+    csv_file (str): The path to the CSV file. This parameter is mandatory.
+    emp_prefix (str): The prefix of the employee IDs. Default is 'EMP$$'.
+    
+    Returns:
+    dict: A dictionary with the count of records for each employee.
+    
+    Requirements:
+    - csv
+    - collections
+    
+    Example:
+    >>> counts = task_func('/path/to/file.csv')
+    >>> print(counts)
+    {'EMP$$001': 5, 'EMP$$002': 3}
+    """
+```

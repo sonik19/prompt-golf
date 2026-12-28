@@ -1,0 +1,32 @@
+# Count URLs in JSON — Medium
+
+Implement `task_func` in solution.py as its docstring says. Keep the name, the signature and the imports: the tests may replace functions of these modules.
+
+```python
+import re
+import json
+from collections import Counter
+
+
+def task_func(json_str, top_n=10):
+    """
+    Extract all URLs from a string-serialized JSON dict using a specific URL pattern and return a dict
+    with the URLs as keys and the number of times they appear as values.
+
+    Parameters:
+    json_str (str): The JSON string.
+    top_n (int, Optional): The number of URLs to return. Defaults to 10. 
+
+    Returns:
+    dict: A dict with URLs as keys and the number of times they appear as values.
+
+    Requirements:
+    - re
+    - json
+    - collections.Counter
+
+    Example:
+    >>> task_func('{"name": "John", "website": "https://www.example.com"}')
+    {'https://www.example.com': 1}
+    """
+```
