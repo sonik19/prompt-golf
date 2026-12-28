@@ -31,6 +31,16 @@ Use two different prompts with identical model/settings first to demonstrate pro
 
 Requires Node 22.18+, Docker, and at least one signed-in agent tool: Claude Code 2.1.341+ or Codex CLI 0.179.0+. Runs on macOS, Linux or WSL2; the Codex sandbox has been tested on macOS only. See [the architecture and plan](docs/architecture.md) for how it works.
 
+To install the `arena` command, or update it later:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/sonik19/prompt-golf/main/install.sh | sh
+```
+
+It needs no `sudo`: the app goes in `~/.local/share/ai-arena`, with a link at `~/.local/bin/arena`. Delete those two to uninstall; your login and runs stay in `~/.arena`. In a checkout, `./install.sh` installs that copy instead, without its `.env`. Then use `arena` wherever this page or the app says `npm run arena --`, for example `arena login`.
+
+To work from a checkout without installing:
+
 ```bash
 npm install
 npm run arena -- login
