@@ -70,10 +70,8 @@ program
   .option("--no-grade", "skip grading, for example when Docker is not available")
   .addHelpText("after", "\nThe workspace contains only task.md and solution.py. Your prompt has to point the model at them.")
   .action(async (id: string, options: RunOptions) => {
-    const results = store();
-    // Before the model runs, so that a missing login cannot waste a paid attempt.
-    if (results instanceof SupabaseStore) await results.check();
-    process.exitCode = await run(await challenge(id), new DockerGrader(), options, results);
+    // Getting the challenge needs a login, so a missing one is noticed before the model runs and costs anything.
+    process.exitCode = await run(await challenge(id), new DockerGrader(), options, store());
   });
 
 program

@@ -106,12 +106,9 @@ function fromRow(row: AttemptRow & { has_raw_output: boolean }): SavedAttempt {
   };
 }
 
-/** The repository, which comes with the same challenges and their tests. */
-const REPOSITORY = join(import.meta.dirname, "..", "..");
-
 /**
- * Who a request is made as. Anyone can read challenges, a signed-in user can save results and read their own, and the
- * project's owner, who has the secret key, can do everything.
+ * Who a request is made as. Anyone can read challenges, a signed-in user can also read the grading tests, save
+ * results and read their own, and the project's owner, who has the secret key, can do everything.
  */
 type Role = "anyone" | "user" | "owner";
 
@@ -170,12 +167,11 @@ export class SupabaseStore implements ResultStore {
   }
 
   /**
-   * Gets one challenge with its private tests. With the secret key it comes from Supabase, in a temporary folder laid out
-   * like the repository. Other users may not download the tests, so theirs is the repository's own copy.
+   * Downloads one challenge and its grading tests to a temporary folder, laid out like the repository. Needs a login,
+   * because the tests are not public.
    */
   async challenge(id: string): Promise<Challenge> {
-    if (!this.secretKey) return loadChallenge(REPOSITORY, id);
-    const [row] = await this.request<any[]>("owner", `challenges?id=eq.${encodeURIComponent(id)}&select=*,challenge_graders(tests)`);
+    const [row] = await this.request<any[]>("user", `challenges?id=eq.${encodeURIComponent(id)}&select=*,challenge_graders(tests)`);
     if (!row) throw new ArenaError(`Challenge "${id}" not found in Supabase`);
     if (!row.challenge_graders) throw new InfrastructureError(`Challenge "${id}" has no grading tests in Supabase. Upload them with: npm run arena -- push`);
 
