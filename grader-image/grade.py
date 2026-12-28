@@ -12,7 +12,7 @@ import sys
 
 RECORD = "/tmp/record.jsonl"
 LOG = "/tmp/pytest.log"
-IMPORTABLE = "arena-importable"
+IMPORTABLE = "spendbench-importable"
 
 
 # --- pytest plugin ---

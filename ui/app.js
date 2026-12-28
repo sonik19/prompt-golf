@@ -5,7 +5,7 @@ const main = document.querySelector("#main");
 const PROVIDERS = { anthropic: "Anthropic", openai: "OpenAI" };
 const HARNESSES = { "claude-code": "Claude Code", codex: "Codex" };
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
-/** What each provider offers in the prompt form. `arena run` accepts other models too. */
+/** What each provider offers in the prompt form. `spendbench run` accepts other models too. */
 const CHOICES = {
   anthropic: { harnesses: ["claude-code"], models: ["claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6", "claude-fable-5-2"] },
   openai: { harnesses: ["codex"], models: ["gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-sol", "gpt-6.3-astra"] },
@@ -394,7 +394,7 @@ function filterByModel(attempts) {
 }
 
 /** Shown to a signed-in player with no results, who may only be signed in here. */
-const signInHint = () => (account ? " To see your runs here, sign in on the command line too: arena login" : "");
+const signInHint = () => (account ? " To see your runs here, sign in on the command line too: spendbench login" : "");
 
 function submissionsPage() {
   if (data.attempts.length === 0) {
@@ -514,17 +514,17 @@ function latestBoard(latest) {
 
 const quote = (text) => `'${text.replaceAll("'", `'\\''`)}'`;
 
-const INSTALL = `curl -fsSL https://raw.githubusercontent.com/sonik19/prompt-golf/main/install.sh | sh
-arena login
-arena doctor`;
+const INSTALL = `curl -fsSL https://raw.githubusercontent.com/sonik19/spendbench/main/install.sh | sh
+spendbench login
+spendbench doctor`;
 
 /** Whether the install steps are open. Until the player chooses, they are open only if there are no results yet. */
 let installOpen;
 
 function installSteps() {
   const details = el("details", { class: "install" },
-    el("summary", {}, "First time? Install Arena"),
-    el("p", { class: "sm muted" }, "You need Node.js 22.18 or later, Docker, and Claude Code or Codex, signed in. These commands install Arena, sign you in with GitHub and check that everything is ready."),
+    el("summary", {}, "First time? Install SpendBench"),
+    el("p", { class: "sm muted" }, "You need Node.js 22.18 or later, Docker, and Claude Code or Codex, signed in. These commands install SpendBench, sign you in with GitHub and check that everything is ready."),
     el("div", { class: "codebox" }, el("div", { class: "codehead" }, el("span", {}, "Install and sign in"), copyButton(() => INSTALL, "Copy install commands", "quiet")),
       el("pre", { class: "wrap", tabindex: "0" }, INSTALL)));
   details.open = installOpen ?? data.attempts.length === 0;
@@ -533,7 +533,7 @@ function installSteps() {
 }
 
 function composer(challenge) {
-  const command = () => [`arena run ${challenge.id}`, `--provider ${draft.provider}`, `--harness ${draft.harness}`,
+  const command = () => [`spendbench run ${challenge.id}`, `--provider ${draft.provider}`, `--harness ${draft.harness}`,
     `--model ${draft.model}`, `--effort ${draft.effort}`, `--prompt ${quote(draft.prompt)}`].join(" \\\n  ");
   const preview = el("pre", { class: "wrap", tabindex: "0" });
   const hint = el("p", { class: "sm muted" });

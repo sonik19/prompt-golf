@@ -7,7 +7,7 @@ export async function loadData() {
   try {
     response = await fetch("/api/data");
   } catch {
-    throw new Error("The server isn't responding. Start it again with: arena ui");
+    throw new Error("The server isn't responding. Start it again with: spendbench ui");
   }
   if (!response.ok) throw new Error(await response.text());
   return response.json();

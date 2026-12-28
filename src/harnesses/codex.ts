@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { homedir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import type { Harness, HarnessRequest, HarnessResult } from "../core/contracts.ts";
-import { ArenaError } from "../core/errors.ts";
+import { SpendBenchError } from "../core/errors.ts";
 import { estimateCost, PRICED_CONTEXT } from "./openai-prices.ts";
 import { agentEnv, count, requireModelName, requireVersion, runAgent } from "./process.ts";
 
@@ -19,7 +19,7 @@ const DISABLED_FEATURES = [
   ...["image_generation", "browser_use", "browser_use_external", "computer_use", "in_app_browser"],
 ];
 
-const PROFILE = "arena";
+const PROFILE = "spendbench";
 const toml = (value: string) => JSON.stringify(value);
 const config = (settings: string[]) => settings.flatMap((setting) => ["-c", setting]);
 
@@ -43,7 +43,7 @@ function permissions(tempDir: string, denyRead: string[]): string[] {
 function locate(bin: string): string {
   const candidates = bin.includes("/") ? [bin] : (process.env.PATH ?? "").split(delimiter).map((dir) => join(dir || ".", bin));
   const found = candidates.find((path) => existsSync(path));
-  if (!found) throw new ArenaError("Codex is not available. Run `arena doctor`.");
+  if (!found) throw new SpendBenchError("Codex is not available. Run `spendbench doctor`.");
   return realpathSync(found);
 }
 
@@ -53,7 +53,7 @@ function refusePersonalInstructions(): void {
   for (const name of ["AGENTS.override.md", "AGENTS.md"]) {
     const file = join(home, name);
     if (existsSync(file) && readFileSync(file, "utf8").trim()) {
-      throw new ArenaError(`Codex would add your personal instructions in ${file} to the prompt. Rename that file while you use AI Arena.`);
+      throw new SpendBenchError(`Codex would add your personal instructions in ${file} to the prompt. Rename that file while you use SpendBench.`);
     }
   }
 }
@@ -175,9 +175,9 @@ export class CodexHarness implements Harness {
     const succeeds = (...command: string[]) =>
       spawnSync(bin, ["sandbox", ...sandbox, "--", ...command], { cwd: workspaceDir, env, stdio: "ignore", timeout: 15_000 }).status === 0;
 
-    if (!succeeds("/bin/cat", allowed)) throw new ArenaError("Codex could not start its sandbox, so nothing was run.");
+    if (!succeeds("/bin/cat", allowed)) throw new SpendBenchError("Codex could not start its sandbox, so nothing was run.");
     if (succeeds("/bin/cat", secret) || denyRead.some((path) => succeeds("/bin/ls", path))) {
-      throw new ArenaError("Codex's sandbox does not hide files outside the workspace, so nothing was run.");
+      throw new SpendBenchError("Codex's sandbox does not hide files outside the workspace, so nothing was run.");
     }
   }
 }

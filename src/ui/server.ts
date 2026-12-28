@@ -3,17 +3,20 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import type { ResultStore } from "../core/contracts.ts";
-import { ArenaError } from "../core/errors.ts";
+import { SpendBenchError } from "../core/errors.ts";
 
 export const UI_DIR = join(import.meta.dirname, "..", "..", "ui");
 /** Prompts and solutions are untrusted text, so nothing but the page's own files may run or load. */
 export const contentSecurityPolicy = (connect = "'self'") =>
-  `default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src ${connect}; frame-ancestors 'none'`;
+  `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src ${connect}; frame-ancestors 'none'`;
 export const FILES: Record<string, [file: string, type: string]> = {
   "/": ["index.html", "text/html"],
   "/app.js": ["app.js", "text/javascript"],
   "/style.css": ["style.css", "text/css"],
   "/data.js": ["data.js", "text/javascript"],
+  "/favicon.svg": ["favicon.svg", "image/svg+xml"],
+  "/favicon.ico": ["favicon.ico", "image/x-icon"],
+  "/apple-touch-icon.png": ["apple-touch-icon.png", "image/png"],
   "/archivo.woff2": ["archivo.woff2", "font/woff2"],
   "/red-hat-mono.woff2": ["red-hat-mono.woff2", "font/woff2"],
 };
@@ -23,7 +26,7 @@ export function startServer(store: ResultStore, port: number): Promise<{ url: st
   const server = createServer(async (request, response) => {
     const send = (status: number, type: string, body: string | Buffer) => {
       response.writeHead(status, {
-        "Content-Type": type.startsWith("font/") ? type : `${type}; charset=utf-8`,
+        "Content-Type": /^(font|image)\//.test(type) ? type : `${type}; charset=utf-8`,
         "Cache-Control": "no-store",
         "X-Content-Type-Options": "nosniff",
         "Content-Security-Policy": contentSecurityPolicy(),
@@ -53,7 +56,7 @@ export function startServer(store: ResultStore, port: number): Promise<{ url: st
 
   return new Promise((resolve, reject) => {
     server.on("error", (error: NodeJS.ErrnoException) => {
-      reject(new ArenaError(error.code === "EADDRINUSE" ? `Port ${port} is in use. Choose another with --port.` : error.message));
+      reject(new SpendBenchError(error.code === "EADDRINUSE" ? `Port ${port} is in use. Choose another with --port.` : error.message));
     });
     server.listen(port, "127.0.0.1", () => {
       const close = () => {

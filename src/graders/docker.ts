@@ -63,7 +63,7 @@ export function containerArgs(name: string, image: string, stage: string): strin
 
 /** Copies exactly the two files the container needs, so that no project or home folder is ever mounted. */
 function createStage(challenge: Challenge, solution: string): string {
-  const stage = realpathSync(mkdtempSync(join(tmpdir(), "arena-grade-")));
+  const stage = realpathSync(mkdtempSync(join(tmpdir(), "spendbench-grade-")));
   for (const dir of ["solution", "tests"]) mkdirSync(join(stage, dir));
   writeFileSync(join(stage, "solution", challenge.entrypoint), solution);
   copyFileSync(join(challenge.graderDir, "test_solution.py"), join(stage, "tests", "test_solution.py"));
@@ -117,7 +117,7 @@ export class DockerGrader implements Grader {
     // Tagged by content, so changing the image's files triggers a rebuild.
     const hash = createHash("sha256");
     for (const file of ["Dockerfile", "grade.py"]) hash.update(readFileSync(join(IMAGE_DIR, file)));
-    const image = `ai-arena-grader:${hash.digest("hex").slice(0, 12)}`;
+    const image = `spendbench-grader:${hash.digest("hex").slice(0, 12)}`;
     if ((await docker(["image", "inspect", image], 15_000)).code !== 0) {
       console.error("Building the grader image (first time only)...");
       const build = await docker(["build", "--quiet", "--tag", image, IMAGE_DIR], 600_000);
@@ -134,7 +134,7 @@ export class DockerGrader implements Grader {
     }
     await this.prepare();
 
-    const name = `arena-grade-${randomUUID()}`;
+    const name = `spendbench-grade-${randomUUID()}`;
     const stage = createStage(challenge, solution);
     try {
       const output = await docker(

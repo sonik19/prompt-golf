@@ -1,17 +1,17 @@
 {
-  "name": "ai-arena",
+  "name": "spendbench",
   "version": "0.1.0",
   "private": true,
   "description": "Find the most cost-effective model and prompt that solves a coding challenge.",
   "type": "module",
   "bin": {
-    "arena": "dist/cli.js"
+    "spendbench": "dist/cli.js"
   },
   "engines": {
     "node": ">=22.18"
   },
   "scripts": {
-    "arena": "node src/cli.ts",
+    "spendbench": "node src/cli.ts",
     "build": "tsc -p tsconfig.build.json",
     "build:site": "node src/ui/export.ts",
     "typecheck": "tsc",

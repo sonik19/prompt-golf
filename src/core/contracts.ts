@@ -32,7 +32,7 @@ export interface HarnessResult {
   estimatedCostUsd: number | null;
   /** Internal model round trips, not user prompts. Null means not reported. */
   agentTurns: number | null;
-  /** Wall-clock time measured by AI Arena. */
+  /** Wall-clock time measured by SpendBench. */
   durationMs: number;
   /** The harness's output, byte for byte. Empty if it printed nothing. */
   rawOutput: string;
@@ -41,7 +41,7 @@ export interface HarnessResult {
 
 /**
  * Runs one prompt in a fresh session that edits files in the workspace.
- * Throws ArenaError, without starting a session, if it cannot isolate the agent.
+ * Throws SpendBenchError, without starting a session, if it cannot isolate the agent.
  */
 export interface Harness {
   readonly id: string;

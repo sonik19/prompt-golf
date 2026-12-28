@@ -24,12 +24,12 @@ async function setup(t: TestContext, respond: (url: string, body: any) => [statu
     response.writeHead(status).end(JSON.stringify(result ?? {}));
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const dir = mkdtempSync(join(tmpdir(), "arena-test-"));
+  const dir = mkdtempSync(join(tmpdir(), "spendbench-test-"));
   t.after(() => {
     server.close();
     rmSync(dir, { recursive: true, force: true });
   });
-  const file = join(dir, "arena", "session.json");
+  const file = join(dir, "spendbench", "session.json");
   return { calls, file, session: new Session(file, `http://127.0.0.1:${(server.address() as AddressInfo).port}`) };
 }
 

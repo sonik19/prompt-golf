@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { ArenaError } from "./errors.ts";
+import { SpendBenchError } from "./errors.ts";
 
 const DIFFICULTIES = ["easy", "medium", "hard"] as const;
 
@@ -24,22 +24,22 @@ export interface Challenge {
 
 export function loadChallenge(root: string, id: string): Challenge {
   if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(id)) {
-    throw new ArenaError(`Invalid challenge id "${id}" (use lowercase words joined by hyphens)`);
+    throw new SpendBenchError(`Invalid challenge id "${id}" (use lowercase words joined by hyphens)`);
   }
   const dir = join(root, "challenges", id);
   const graderDir = join(root, "grader", id);
   const file = join(dir, "challenge.json");
-  if (!existsSync(file)) throw new ArenaError(`Challenge "${id}" not found in ${join(root, "challenges")}`);
+  if (!existsSync(file)) throw new SpendBenchError(`Challenge "${id}" not found in ${join(root, "challenges")}`);
 
   const check: (ok: boolean, message: string) => asserts ok = (ok, message) => {
-    if (!ok) throw new ArenaError(`${file}: ${message}`);
+    if (!ok) throw new SpendBenchError(`${file}: ${message}`);
   };
 
   let raw: unknown;
   try {
     raw = JSON.parse(readFileSync(file, "utf8"));
   } catch (error) {
-    throw new ArenaError(`${file}: ${(error as Error).message}`);
+    throw new SpendBenchError(`${file}: ${(error as Error).message}`);
   }
   check(typeof raw === "object" && raw !== null && !Array.isArray(raw), "expected a JSON object");
   const data = raw as Record<string, unknown>;
@@ -88,7 +88,7 @@ export function loadChallenge(root: string, id: string): Challenge {
 /** All challenges, easiest first. */
 export function listChallenges(root: string): Challenge[] {
   const base = join(root, "challenges");
-  if (!existsSync(base)) throw new ArenaError(`No challenges folder in ${root} (set one with --root)`);
+  if (!existsSync(base)) throw new SpendBenchError(`No challenges folder in ${root} (set one with --root)`);
   return readdirSync(base, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && !entry.name.startsWith("."))
     .map((entry) => loadChallenge(root, entry.name))

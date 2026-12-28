@@ -9,7 +9,7 @@ const ROOT = join(import.meta.dirname, "..");
 
 /** Copies the real pack, then overrides fields in latest-render's metadata. */
 function packWith(t: TestContext, changes: Record<string, unknown>): string {
-  const root = mkdtempSync(join(tmpdir(), "arena-test-"));
+  const root = mkdtempSync(join(tmpdir(), "spendbench-test-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   for (const dir of ["challenges", "grader"]) cpSync(join(ROOT, dir), join(root, dir), { recursive: true });
   const file = join(root, "challenges/latest-render/challenge.json");

@@ -4,7 +4,7 @@ import { basename, join } from "node:path";
 import { parseEnv } from "node:util";
 import { listChallenges, loadChallenge, readTask, type Challenge, type PublicChallenge } from "../core/challenges.ts";
 import type { Attempt, GradeResult, ResultStore, SavedAttempt } from "../core/contracts.ts";
-import { ArenaError, InfrastructureError } from "../core/errors.ts";
+import { SpendBenchError, InfrastructureError } from "../core/errors.ts";
 import { PROJECT_URL, PUBLISHABLE_KEY } from "./project.ts";
 import { Session } from "./session.ts";
 
@@ -172,11 +172,11 @@ export class SupabaseStore implements ResultStore {
    */
   async challenge(id: string): Promise<Challenge> {
     const [row] = await this.request<any[]>("user", `challenges?id=eq.${encodeURIComponent(id)}&select=*,challenge_graders(tests)`);
-    if (!row) throw new ArenaError(`Challenge "${id}" not found in Supabase`);
-    if (!row.challenge_graders) throw new InfrastructureError(`Challenge "${id}" has no grading tests in Supabase. Upload them with: npm run arena -- push`);
+    if (!row) throw new SpendBenchError(`Challenge "${id}" not found in Supabase`);
+    if (!row.challenge_graders) throw new InfrastructureError(`Challenge "${id}" has no grading tests in Supabase. Upload them with: npm run spendbench -- push`);
 
     // Under home, which the agents' sandboxes hide.
-    const base = join(homedir(), ".arena");
+    const base = join(homedir(), ".spendbench");
     mkdirSync(base, { recursive: true, mode: 0o700 });
     const root = mkdtempSync(join(base, "challenge-"));
     process.once("exit", () => rmSync(root, { recursive: true, force: true }));
@@ -197,7 +197,7 @@ export class SupabaseStore implements ResultStore {
   async push(root: string): Promise<number> {
     const challenges = listChallenges(root);
     const renamed = challenges.find((c) => c.description !== "task.md");
-    if (renamed) throw new ArenaError(`The task file of "${renamed.id}" must be called task.md`);
+    if (renamed) throw new SpendBenchError(`The task file of "${renamed.id}" must be called task.md`);
     const replace = "resolution=merge-duplicates,return=minimal";
     await this.request("owner", "challenges", challenges.map((c) => ({
       id: c.id, title: c.title, difficulty: c.difficulty, version: c.version, language: c.language, entrypoint: c.entrypoint,

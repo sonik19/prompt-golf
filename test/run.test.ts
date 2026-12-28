@@ -17,7 +17,7 @@ const SUCCESS = {
 };
 
 function tempDir(t: TestContext): string {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), "arena-test-")));
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "spendbench-test-")));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   return dir;
 }
@@ -52,8 +52,8 @@ test("a workspace holds only the task and starter, and is new each time", (t) =>
 });
 
 test("invokes Claude Code with isolation on and the prompt untouched", async (t) => {
-  process.env.ARENA_TEST_SECRET = "secret";
-  t.after(() => delete process.env.ARENA_TEST_SECRET);
+  process.env.SPENDBENCH_TEST_SECRET = "secret";
+  t.after(() => delete process.env.SPENDBENCH_TEST_SECRET);
   const { harness, request, dir, call } = fakeClaude(t, print(SUCCESS));
   const result = await harness.run(request);
   assert.equal(result.status, "completed");
@@ -66,7 +66,7 @@ test("invokes Claude Code with isolation on and the prompt untouched", async (t)
   const { args, env, cwd, stdin } = call();
   assert.equal(stdin, "--solve it");
   assert.equal(cwd, dir);
-  assert.equal(env.ARENA_TEST_SECRET, undefined);
+  assert.equal(env.SPENDBENCH_TEST_SECRET, undefined);
   for (const flag of ["--restricted", "--strict-mcp-config", "--no-session-persistence"]) assert.ok(args.includes(flag), flag);
   assert.equal(args[args.indexOf("--effort") + 1], "low");
   const { permissions, sandbox } = JSON.parse(args[args.indexOf("--settings") + 1]);

@@ -1,5 +1,5 @@
 import type { Harness, HarnessRequest, HarnessResult, TokenUsage } from "../core/contracts.ts";
-import { ArenaError } from "../core/errors.ts";
+import { SpendBenchError } from "../core/errors.ts";
 import { agentEnv, count, requireModelName, requireVersion, runAgent } from "./process.ts";
 
 /** First version that hides credential files from sandboxed commands. Every other flag and setting used here is older. */
@@ -83,7 +83,7 @@ export class ClaudeCodeHarness implements Harness {
     requireModelName(request.model);
     // Claude Code does not apply its read block to commands when the path contains glob characters.
     if (/[*?[\]{}]/.test(request.workspaceDir)) {
-      throw new ArenaError(`Workspace path ${request.workspaceDir} contains characters the sandbox cannot protect`);
+      throw new SpendBenchError(`Workspace path ${request.workspaceDir} contains characters the sandbox cannot protect`);
     }
     requireVersion("Claude Code", this.bin, MIN_VERSION, "claude update");
 

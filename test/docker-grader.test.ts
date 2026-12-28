@@ -27,7 +27,7 @@ def test_zero():
 // A made-up challenge, so that no answers to the real ones are published here.
 describe("Docker grader", { skip: noDocker, concurrency: 4 }, () => {
   const grader = new DockerGrader(5_000);
-  const root = mkdtempSync(join(tmpdir(), "arena-test-"));
+  const root = mkdtempSync(join(tmpdir(), "spendbench-test-"));
   let challenge: Challenge;
 
   const addChallenge = (id: string, tests: string, testCount = 4): Challenge => {
@@ -107,7 +107,7 @@ describe("Docker grader", { skip: noDocker, concurrency: 4 }, () => {
   });
 
   test("isolates the container", async () => {
-    process.env.ARENA_TEST_SECRET = "secret";
+    process.env.SPENDBENCH_TEST_SECRET = "secret";
     // Each check is a test run inside the container, so a failure names the protection that is missing.
     const probe = addChallenge("probe", `
 import os, socket, pytest
@@ -153,10 +153,10 @@ def test_no_host_access():
 def test_no_secrets():
     text = open("/proc/1/environ").read() if os.access("/proc/1/environ", os.R_OK) else ""
     text += repr(dict(os.environ))
-    assert "ARENA_TEST_SECRET" not in text and "http://" not in text
+    assert "SPENDBENCH_TEST_SECRET" not in text and "http://" not in text
 `, 9);
     const result = await grader.grade(probe, "def double(n): return n * 2");
-    delete process.env.ARENA_TEST_SECRET;
+    delete process.env.SPENDBENCH_TEST_SECRET;
     assert.deepEqual(result, { status: "graded", passed: 9, total: 9, failures: [] });
   });
 

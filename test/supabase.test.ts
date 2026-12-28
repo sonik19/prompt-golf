@@ -116,7 +116,7 @@ test("explains a missing key, a refusal and an unreachable server", async (t) =>
 });
 
 test("keeps a run that could not be uploaded, ready to upload again", async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "arena-test-"));
+  const dir = mkdtempSync(join(tmpdir(), "spendbench-test-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   saveAttempt(dir, ATTEMPT);
   const error = t.mock.method(console, "error", () => {});
@@ -127,7 +127,7 @@ test("keeps a run that could not be uploaded, ready to upload again", async (t) 
 });
 
 test("reads the secret key from a file", { skip: process.env.SUPABASE_SECRET_KEY !== undefined }, (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "arena-test-"));
+  const dir = mkdtempSync(join(tmpdir(), "spendbench-test-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const file = join(dir, ".env");
   assert.equal(readSecretKey(file), undefined);
