@@ -44,13 +44,12 @@ Each run is also saved as `run.json`, so a failed upload loses nothing. The thre
 **Node and dependencies.** Node 22.18+ runs TypeScript directly in development, and Supabase is reached through its REST API
 with `fetch`, so the only runtime dependency is `commander`.
 
-**Storage.** Three tables: `challenges` is readable by anyone, while `challenge_graders` and `attempts` are private,
-because they hold the tests, prompts, solutions and failure messages. The public key in the code can
-only read challenges. A signed-in user can also add rows to `attempts` and read their own. The database sets
-`user_id` itself, and saved results cannot be changed. The secret key lives in `.env`, which agents are denied. With it, a challenge is
-downloaded to a temporary folder for each run; without it, the repository's own copy is used, because the tests may not
-be downloaded. `challenges/` and `grader/` in the repository
-are the source that `arena push` publishes.
+**Storage.** Three tables. `challenges` is readable by anyone. `challenge_graders` holds the tests, which signed-in users
+can read because grading runs on their own computer. `attempts` holds prompts, solutions and failure messages: a
+signed-in user can add rows and read their own. The database sets `user_id` itself, and saved results cannot be changed.
+The public key in the code can only read challenges. Publishing challenges takes the secret key, which lives in `.env`
+and is denied to agents. For each run, the challenge is downloaded to a temporary folder, which agents are also denied.
+`challenges/` and `grader/` in the repository are the source that `arena push` publishes.
 
 **Provider and harness.** The *provider* is the service behind the model (`anthropic`, `openai`). The *harness* is the
 agent tool that runs it (`claude-code`, `codex`). They are separate because one harness can support several providers, and both affect

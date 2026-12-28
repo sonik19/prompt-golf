@@ -43,9 +43,9 @@ npm run arena -- grade latest-render path/to/solution.py
 npm run arena -- ui
 ```
 
-Challenges and results are stored in Supabase. `login` signs you in with GitHub in your browser, and your runs are then saved to your account, where only you and the project's owner can see them. `list` and `show` work without signing in, and `logout` signs you out. The login is kept in `~/.arena/session.json`. To work without Supabase, put `--root .` before the command: it uses this folder's challenges and keeps results on this computer.
+Challenges and results are stored in Supabase. `login` signs you in with GitHub in your browser, and your runs are then saved to your account, where only you and the project's owner can see them. `run` and `grade` download the challenge and its tests, so they need you to be signed in. `list` and `show` do not, and `logout` signs you out. The login is kept in `~/.arena/session.json`. To work without Supabase, put `--root .` before the command: it uses this folder's challenges and keeps results on this computer.
 
-`challenges/` and `grader/` are where challenges are written. After changing them, publish them with `npm run arena -- push`. Only the project's owner can do that: it needs the Supabase secret key in `.env` (see `.env.example`), which gives full access to the database, so keep it on your own computer.
+`challenges/` and `grader/` are where challenges are written. Runs use the versions in Supabase, so publish your changes with `npm run arena -- push`. Only the project's owner can do that: it needs the Supabase secret key in `.env` (see `.env.example`), which gives full access to the database, so keep it on your own computer.
 
 Leave out `--model` or `--prompt` to be asked for them, or use `--prompt-file`. `--provider` is the service behind the model and `--harness` the agent tool that runs it; the choices are `anthropic` with `claude-code` (the default) and `openai` with `codex`. Give either one and the other follows. Set the reasoning effort with `--effort low|medium|high|xhigh|max`; it is saved with the run. The prompt is sent exactly as written, so it has to point the model at `task.md`.
 

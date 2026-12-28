@@ -97,12 +97,15 @@ test("pushes the pack, and downloads a challenge identical to its files", async 
   for (const file of ["task.md", "solution.py"]) assert.equal(readFileSync(join(copy.dir, file), "utf8"), readFileSync(join(original.dir, file), "utf8"));
   assert.equal(readFileSync(join(copy.graderDir, "test_solution.py"), "utf8"), readFileSync(join(original.graderDir, "test_solution.py"), "utf8"));
   await assert.rejects(store.challenge("nope"), /not found in Supabase/);
-  assert.ok(calls.every(({ key }) => key === "sb_secret_test"));
+  const [pushes, downloads] = [calls.filter((c) => c.method === "POST"), calls.filter((c) => c.method === "GET")];
+  assert.ok(pushes.every(({ key }) => key === "sb_secret_test"));
+  assert.ok(downloads.every(({ key, login }) => key === PUBLISHABLE_KEY && login === "Bearer user-token"), "never the secret key");
 
-  // Without the secret key, the repository's own copy is used and nothing is asked of Supabase.
-  const before = calls.length;
-  assert.deepEqual(await new SupabaseStore("", url, LOGIN).challenge("forth"), original);
-  assert.equal(calls.length, before);
+  // Someone without the secret key gets the same.
+  const other = await new SupabaseStore("", url, LOGIN).challenge("forth");
+  t.after(() => rmSync(join(other.dir, "..", ".."), { recursive: true, force: true }));
+  assert.notEqual(other.dir, original.dir);
+  assert.equal(readFileSync(join(other.graderDir, "test_solution.py"), "utf8"), readFileSync(join(original.graderDir, "test_solution.py"), "utf8"));
 });
 
 test("explains a missing key, a refusal and an unreachable server", async (t) => {
