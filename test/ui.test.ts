@@ -113,14 +113,14 @@ test("exports a public site that shows results only to a signed-in user", async 
   globals.history = { replaceState: (...args: string[]) => replaced.push(args[2]!) };
   t.after(() => { for (const name of ["supabase", "location", "history"]) delete globals[name]; });
 
-  const { account, loadData, reportCheck } = await import(pathToFileURL(join(out, "data.js")).href);
+  const { account, discussion, loadData, reportCheck } = await import(pathToFileURL(join(out, "data.js")).href);
   assert.deepEqual(await loadData(), { challenges: [{ id: "x" }], attempts: [] });
   assert.deepEqual([tables, account.user, account.error, replaced], [["challenges"], null, "Sign-in was cancelled.", ["/"]]);
 
   globals.location.search = "";
-  session = { user: { user_metadata: { user_name: "octocat" } } };
+  session = { user: { id: "u1", user_metadata: { user_name: "octocat" } } };
   const { attempts: [attempt] } = await loadData();
-  assert.equal(account.user.name, "octocat");
+  assert.deepEqual(account.user, { id: "u1", name: "octocat" });
   assert.deepEqual(attempt, {
     id: "r", grade: null,
     run: { status: "completed", error: null, models: ["m"], tokens: { input: 1, output: 2, cacheRead: null, cacheWrite: 4 }, estimatedCostUsd: 0.1, agentTurns: 3, durationMs: 10 },
@@ -133,4 +133,41 @@ test("exports a public site that shows results only to a signed-in user", async 
   await reportCheck("r", "again");
   insertError = { code: "42501" };
   await assert.rejects(reportCheck("r", ""), /wasn't sent/);
+});
+
+test("loads, adds and deletes discussion posts", async (t) => {
+  const out = join(runs, "discussion-site");
+  exportSite(out);
+  let calls: any[] = [];
+  let answer: any;
+  const chain: any = new Proxy({}, {
+    get: (_, name) => (name === "then"
+      ? (resolve: any) => resolve(answer)
+      : (...args: any[]) => { if (name !== "select") calls.push([name, ...args]); return chain; }),
+  });
+  const globals = globalThis as any;
+  globals.supabase = { createClient: () => ({ auth: {}, from: (table: string) => { calls = [["from", table]]; return chain; } }) };
+  t.after(() => { delete globals.supabase; });
+  const { discussion } = await import(pathToFileURL(join(out, "data.js")).href);
+
+  answer = { data: Array.from({ length: 51 }, (_, i) => ({ id: 100 - i })), error: null };
+  const first = await discussion.list("anagram");
+  assert.deepEqual([first.posts.length, first.posts.at(-1).id, first.more], [50, 51, true]);
+  assert.deepEqual(calls, [["from", "discussion_posts"], ["eq", "challenge_id", "anagram"], ["order", "id", { ascending: false }], ["limit", 51]]);
+  answer = { data: [{ id: 50 }], error: null };
+  assert.deepEqual(await discussion.list("anagram", 51), { posts: [{ id: 50 }], more: false });
+  assert.deepEqual(calls[2], ["lt", "id", 51]);
+
+  answer = { data: { id: 101 }, error: null };
+  assert.deepEqual(await discussion.post("anagram", "Hi"), { id: 101 });
+  assert.deepEqual(calls[1], ["insert", { challenge_id: "anagram", body: "Hi" }]);
+  await discussion.remove(101);
+  assert.deepEqual(calls.slice(1), [["delete"], ["eq", "id", 101]]);
+
+  answer = { data: null, error: { code: "42501" } };
+  await assert.rejects(discussion.list("anagram"), /isn't responding/);
+  await assert.rejects(discussion.post("anagram", "Hi"), /wasn't sent/);
+  await assert.rejects(discussion.remove(101), /wasn't deleted/);
+  answer = { data: null, error: { code: "PT429" } };
+  await assert.rejects(discussion.post("anagram", "Hi"), /5 times in 10 minutes/);
 });

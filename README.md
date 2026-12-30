@@ -123,7 +123,7 @@ Codex differs in a few ways:
 
 `spendbench ui` serves a local, read-only site at http://127.0.0.1:4321 with the challenges, your runs from Supabase, a comparison of models and effort levels, a leaderboard and your profile. Only your computer can reach it. Use `--port` to change the port.
 
-A public copy is at https://spendbench.dev. It reads the challenges from Supabase, so `push` updates them there at once. Visitors can sign in with GitHub, and see only their own results. To update the page itself, sign in with the Netlify CLI, then:
+A public copy is at https://spendbench.dev. It reads the challenges from Supabase, so `push` updates them there at once. Visitors can sign in with GitHub, and see only their own results. Each challenge there has a public discussion: anyone can read it, signed-in users can post under their GitHub name, up to 5 times in 10 minutes, and authors can delete their own posts. The project's owner can delete any post in the `discussion_posts` table. When a new version of the site needs a new table, run `npx supabase db push` before deploying it. To update the page itself, sign in with the Netlify CLI, then:
 
 ```bash
 npm run build:site

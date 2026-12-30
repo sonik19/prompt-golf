@@ -1,5 +1,5 @@
 // Text is only ever added as text nodes, never as HTML, because prompts and solutions are untrusted.
-import { account, loadData, reportCheck } from "./data.js";
+import { account, discussion, loadData, reportCheck } from "./data.js";
 
 const main = document.querySelector("#main");
 const PROVIDERS = { anthropic: "Anthropic", openai: "OpenAI" };
@@ -500,6 +500,114 @@ function leaderboardTab(id) {
     note("There is no public ranking yet, so only your best attempt appears here."));
 }
 
+/** Loaded discussions, by challenge: { posts, more, error, busy }. Refreshing the page's results loads them again. */
+let talks = {};
+/** Unsent posts, by challenge, so that a refresh doesn't lose them. */
+const postDrafts = {};
+
+/** Loads the newest posts, or the next older ones, and shows them when they arrive. */
+async function loadPosts(id) {
+  const talk = talks[id] ??= { posts: [], more: false };
+  Object.assign(talk, { busy: true, error: null });
+  try {
+    const { posts, more } = await discussion.list(id, talk.posts.at(-1)?.id);
+    // One posted while this was loading is already there.
+    talk.posts.push(...posts.filter(({ id: postId }) => !talk.posts.some((other) => other.id === postId)));
+    talk.more = more;
+  } catch (error) {
+    talk.error = error.message;
+  }
+  talk.busy = false;
+  if (talks[id] === talk) showPosts(id);
+}
+
+/** Redraws only the discussion, and only if it is open, so that nothing else on the page moves. */
+function showPosts(id) {
+  document.querySelector(`#posts-${id}`)?.replaceWith(postList(id));
+}
+
+function postItem(id, post) {
+  const error = el("p", { class: "form-error", role: "alert" });
+  const remove = async (event) => {
+    if (!confirm("Delete this post? This can't be undone.")) return;
+    const button = event.currentTarget;
+    button.disabled = true;
+    error.textContent = "";
+    try {
+      await discussion.remove(post.id);
+    } catch (problem) {
+      error.textContent = problem.message;
+      button.disabled = false;
+      return;
+    }
+    const talk = talks[id];
+    if (talk) talk.posts = talk.posts.filter((other) => other.id !== post.id);
+    showPosts(id);
+    document.getElementById(`posts-${id}`)?.focus({ preventScroll: true });
+  };
+  const mine = account?.user?.id === post.userId;
+  return el("li", {},
+    el("div", { class: "row between" },
+      el("p", {}, el("strong", {}, post.author), mine && " (you)", " ", el("time", { class: "sm muted", datetime: post.createdAt }, date(post.createdAt))),
+      mine && el("button", { type: "button", class: "btn quiet small", "aria-label": `Delete your post from ${date(post.createdAt)}`, onclick: remove }, "Delete")),
+    el("p", { class: "post-body" }, post.body), error);
+}
+
+function postList(id) {
+  const { posts, more, error, busy } = talks[id];
+  return el("div", { class: "stack", id: `posts-${id}`, tabindex: "-1" },
+    posts.length > 0 && el("ul", { class: "panel posts" }, posts.map((post) => postItem(id, post))),
+    error && failure("The discussion didn't load.", error, el("button", { type: "button", class: "btn quiet small", onclick: () => loadMore(id) }, "Try again")),
+    busy && el("p", { class: "muted", role: "status" }, "Loading posts…"),
+    !busy && !error && posts.length === 0 && empty("No posts yet", "Ask a question, or share what worked for you."),
+    !busy && !error && more && el("div", {}, el("button", { type: "button", class: "btn quiet small", onclick: () => loadMore(id) }, "Show older posts")));
+}
+
+function loadMore(id) {
+  loadPosts(id);
+  showPosts(id);
+}
+
+function postForm(id) {
+  if (signedOut()) return el("div", { class: "row" }, signInButton("small", "Sign in to post"), note("Anyone can read the discussion."));
+  const error = el("p", { class: "form-error", role: "alert" });
+  const button = el("button", { type: "submit", class: "btn small" }, "Post");
+  const send = async (event) => {
+    event.preventDefault();
+    const body = (postDrafts[id] ?? "").trim();
+    if (!body) {
+      error.textContent = "Write something first.";
+      return;
+    }
+    button.disabled = true;
+    error.textContent = "";
+    try {
+      const post = await discussion.post(id, body);
+      talks[id]?.posts.unshift(post);
+    } catch (problem) {
+      error.textContent = problem.message;
+      button.disabled = false;
+      return;
+    }
+    if ((postDrafts[id] ?? "").trim() === body) delete postDrafts[id];
+    render();
+    document.querySelector("#post")?.focus({ preventScroll: true });
+  };
+  return el("form", { class: "stack tight", onsubmit: send },
+    el("label", { for: "post" }, el("strong", {}, "Add to the discussion")),
+    el("textarea", { class: "in prose", id: "post", rows: "3", maxlength: "4000", "aria-describedby": "post-note", value: postDrafts[id] ?? "", oninput: (event) => { postDrafts[id] = event.target.value; } }),
+    el("div", { class: "row between" }, el("p", { class: "sm muted", id: "post-note" }, "Public, with your GitHub name. Please don't post solutions."), button), error);
+}
+
+function discussionTab(id) {
+  if (!discussion) {
+    return empty("The discussion is on spendbench.dev", "Read what other players say about this challenge, and join in.",
+      el("a", { class: "btn", href: `https://spendbench.dev/#/challenge/${id}/discussion`, target: "_blank", rel: "noopener" }, "Open the discussion"));
+  }
+  if (!talks[id]) loadPosts(id);
+  return el("div", { class: "stack roomy" }, postForm(id), postList(id));
+}
+
 /** Your newest result on this challenge, or what will go there. */
 function latestBoard(latest) {
   if (signedOut()) {
@@ -588,6 +696,7 @@ function challengePage(id, tab) {
     submissions: ["Submissions", () => submissionsTab(attempts)],
     compare: ["Compare models", () => compareTab(attempts)],
     leaderboard: ["Leaderboard", () => leaderboardTab(id)],
+    discussion: ["Discussion", () => discussionTab(id)],
   };
   const current = Object.hasOwn(tabs, tab ?? "") ? tab : "description";
   const panes = el("div", { class: `panes v-${view}` },
@@ -684,7 +793,7 @@ const reportNotes = {};
 function reportArea(attempt) {
   if (attempt.report) return note(`You reported this decision on ${date(attempt.report.createdAt)}. The attempt stays disqualified unless the decision is changed.`);
   if (!reportCheck) return note("Is this wrong? ", el("a", { href: `https://spendbench.dev/#/run/${attempt.id}`, target: "_blank", rel: "noopener" }, "Report it on spendbench.dev"));
-  const error = el("p", { class: "report-error", role: "alert" });
+  const error = el("p", { class: "form-error", role: "alert" });
   const button = el("button", { type: "submit", class: "btn quiet small" }, "Report this decision");
   const send = async (event) => {
     event.preventDefault();
@@ -799,11 +908,16 @@ function render() {
     document.querySelector("#account").replaceChildren(...accountArea());
     document.body.classList.toggle("ws", kind === "challenge" && challengeOf(id) !== undefined);
     main.replaceChildren(...[error, page].flat().filter(Boolean));
+    // The tabs don't all fit on a phone, so scroll sideways to the open one.
+    const tabs = document.querySelector(".tabs");
+    const open = tabs?.querySelector("[aria-current]");
+    if (open) tabs.scrollLeft = open.offsetLeft - tabs.offsetLeft - (tabs.clientWidth - open.offsetWidth) / 2;
   });
 }
 
 async function load() {
   const before = data?.attempts.length;
+  talks = {};
   try {
     data = await loadData();
   } catch (error) {
