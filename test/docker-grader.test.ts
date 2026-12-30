@@ -161,9 +161,13 @@ def test_no_secrets():
   });
 
   test("every bundled starter scores 0 out of its full count", async () => {
-    await Promise.all(listChallenges(ROOT).map(async (c) => {
-      const result = await grader.grade(c, readFileSync(join(c.dir, c.entrypoint), "utf8"));
-      assert.deepEqual([c.id, result.status, result.passed, result.failures.length], [c.id, "graded", 0, c.testCount]);
+    // A few at a time. Hundreds of containers at once overload Docker, and it stops responding.
+    const waiting = listChallenges(ROOT);
+    await Promise.all(Array.from({ length: 6 }, async () => {
+      for (let c = waiting.shift(); c; c = waiting.shift()) {
+        const result = await grader.grade(c, readFileSync(join(c.dir, c.entrypoint), "utf8"));
+        assert.deepEqual([c.id, result.status, result.passed, result.failures.length], [c.id, "graded", 0, c.testCount]);
+      }
     }));
   });
 });
