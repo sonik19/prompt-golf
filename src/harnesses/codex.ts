@@ -13,6 +13,13 @@ const MIN_VERSION = [0, 179, 0] as const;
 /** Existing sign-in variable. Codex may use it, but the commands it runs may not see it. */
 const AUTH_ENV = ["CODEX_API_KEY"];
 
+/**
+ * Codex's own output never names the model, but its log of the messages it receives does, on stderr. Errors stay on, as
+ * they are by default. The log is not a stable interface: if it changes, the model is just not reported.
+ */
+const LOG_FILTER = "error,tungstenite::protocol=trace,tungstenite::protocol::frame=off";
+const LOG_LINE = /^\S+ TRACE tungstenite::protocol: (?:Received message (.*))?/;
+
 /** Features that reach beyond the workspace, or add personal content to the prompt. */
 const DISABLED_FEATURES = [
   ...["apps", "plugins", "remote_plugin", "hooks", "memories", "goals", "tool_suggest", "shell_snapshot"],
@@ -58,6 +65,29 @@ function refusePersonalInstructions(): void {
   }
 }
 
+/** Splits stderr into the models OpenAI says answered, and what Codex would have printed without the log. */
+function readLog(stderr: string): { models: string[]; messages: string } {
+  const models = new Set<string>();
+  const messages: string[] = [];
+  for (const line of stderr.split("\n")) {
+    const entry = LOG_LINE.exec(line);
+    if (!entry) {
+      messages.push(line);
+      continue;
+    }
+    try {
+      const event = JSON.parse(entry[1] ?? "");
+      // Sent when a response starts and when it ends, so a run that is stopped early still has its model.
+      if (event?.type !== "response.created" && event?.type !== "response.completed") continue;
+      const model = event.response?.model;
+      if (typeof model === "string" && model) models.add(model);
+    } catch {
+      // Not a JSON message.
+    }
+  }
+  return { models: [...models], messages: messages.join("\n").trim() };
+}
+
 /** Reads Codex's JSON Lines output. Unexpected output counts as a failure, and missing metrics stay null. */
 function parseEvents(rawOutput: string, stderr: string, model: string, durationMs: number): HarnessResult {
   const events = rawOutput.split("\n").flatMap((line): any[] => {
@@ -82,11 +112,12 @@ function parseEvents(rawOutput: string, stderr: string, model: string, durationM
     cacheRead,
     cacheWrite,
   };
-  const error = failure?.error?.message ?? last("error")?.message ?? (stderr.trim() || "Codex returned no result");
+  const { models, messages } = readLog(stderr);
+  const error = failure?.error?.message ?? last("error")?.message ?? (messages || "Codex returned no result");
   return {
     status: completed ? "completed" : "failed",
-    // Codex reports neither the model it used nor its number of round trips.
-    models: [],
+    models,
+    // Codex does not report its number of round trips.
     agentTurns: null,
     tokens,
     estimatedCostUsd: estimateCost(model, tokens),
@@ -139,7 +170,7 @@ export class CodexHarness implements Harness {
           "project_doc_max_bytes=0",
           "skills.bundled.enabled=false",
           "skills.include_instructions=false",
-          `shell_environment_policy.exclude=${JSON.stringify(AUTH_ENV)}`,
+          `shell_environment_policy.exclude=${JSON.stringify([...AUTH_ENV, "RUST_LOG"])}`,
           `model_context_window=${PRICED_CONTEXT}`,
           ...(request.effort ? [`model_reasoning_effort=${toml(request.effort)}`] : []),
         ]),
@@ -151,7 +182,7 @@ export class CodexHarness implements Harness {
         args,
         cwd: request.workspaceDir,
         // zsh, which Codex may use for commands, keeps its temp files at TMPPREFIX rather than in TMPDIR.
-        env: { ...agentEnv(["CODEX_HOME", ...AUTH_ENV]), TMPDIR: tempDir, TMPPREFIX: join(tempDir, "zsh") },
+        env: { ...agentEnv(["CODEX_HOME", ...AUTH_ENV]), TMPDIR: tempDir, TMPPREFIX: join(tempDir, "zsh"), RUST_LOG: LOG_FILTER },
         prompt: request.prompt,
         timeoutMs: request.timeoutMs,
       });

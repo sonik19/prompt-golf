@@ -101,7 +101,7 @@ Codex differs in a few ways:
 
 - It has no cost limit, so `--max-cost` is refused and only `--timeout` stops a run.
 - It reports tokens but no cost, so SpendBench estimates the cost from [OpenAI's API prices](https://developers.openai.com/api/docs/pricing) as listed in `src/harnesses/openai-prices.ts`. Other models show no cost.
-- It does not report the model it actually used or its agent turns, and a run stopped by the time limit reports no tokens or cost.
+- It does not report its agent turns, and a run stopped by the time limit reports no tokens or cost.
 - It adds a personal `AGENTS.md` in your Codex folder to every prompt. SpendBench refuses to run while there is one, because it would affect your results.
 
 `spendbench ui` serves a local, read-only site at http://127.0.0.1:4321 with the challenges, your runs from Supabase, a comparison of models and effort levels, a leaderboard and your profile. Only your computer can reach it. Use `--port` to change the port.

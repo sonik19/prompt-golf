@@ -62,7 +62,7 @@ test("invokes Codex with isolation on and the prompt untouched", async (t) => {
   const settings = args.filter((_: string, i: number) => args[i - 1] === "-c");
   for (const setting of [
     `default_permissions="spendbench"`, "permissions.spendbench.network.enabled=false", `approval_policy="never"`, `web_search="disabled"`,
-    `model_reasoning_effort="low"`, `shell_environment_policy.exclude=["CODEX_API_KEY"]`,
+    `model_reasoning_effort="low"`, `shell_environment_policy.exclude=["CODEX_API_KEY","RUST_LOG"]`,
   ]) assert.ok(settings.includes(setting), setting);
   const files = settings.find((s: string) => s.startsWith("permissions.spendbench.filesystem="));
   assert.ok(files.includes(`"/private/grader"="deny"`) && files.includes(`":slash_tmp"="deny"`) && files.includes(`${JSON.stringify(env.TMPDIR)}="write"`));
@@ -81,6 +81,22 @@ test("counts cached tokens once, estimates the cost, and leaves the rest unrepor
   assert.equal(estimateCost("gpt-unknown", result.tokens), null);
   assert.equal(estimateCost("toString", result.tokens), null);
   assert.equal(estimateCost("gpt-6-luna", { ...result.tokens, cacheWrite: null }), null);
+});
+
+test("reports the models OpenAI says answered, and keeps the log out of errors", async (t) => {
+  const log = (message: object) => `console.error(${JSON.stringify(`2026-12-30T16:41:06.411282Z TRACE tungstenite::protocol: Received message ${JSON.stringify(message)}`)});`;
+  const response = (type: string, model: string) => log({ type, response: { model } });
+  const quoted = log({ type: "response.output_text.done", text: JSON.stringify({ type: "response.created", response: { model: "fake" } }) });
+
+  const { harness, request } = fakeCodex(t, [response("response.created", "gpt-6-luna"), quoted, response("response.completed", "gpt-6-luna"), print(DONE)].join("\n"));
+  assert.deepEqual((await harness.run(request)).models, ["gpt-6-luna"]);
+
+  const rerouted = fakeCodex(t, [response("response.created", "gpt-6-luna"), response("response.created", "gpt-6.1-terra"), print(DONE)].join("\n"));
+  assert.deepEqual((await rerouted.harness.run(rerouted.request)).models, ["gpt-6-luna", "gpt-6.1-terra"]);
+
+  const failed = fakeCodex(t, `${response("response.created", "gpt-6-luna")} console.error("lost connection"); process.exit(1);`);
+  const result = await failed.harness.run(failed.request);
+  assert.deepEqual([result.models, result.error], [["gpt-6-luna"], "lost connection"]);
 });
 
 test("never turns a missing or impossible metric into a number", async (t) => {

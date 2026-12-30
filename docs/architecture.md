@@ -95,8 +95,10 @@ agent is interrupted rather than killed, because Claude Code then still reports 
 
 Codex reports only tokens. It counts cached tokens as input, so they are subtracted to give "input" one meaning
 everywhere. The cost is worked out from a dated copy of OpenAI's prices, and each request is kept within the 272,000
-tokens those prices cover. The actual model and agent turns are not reported, and nor is anything when a run is
-interrupted. Codex cannot stop at a cost, so an explicit `--max-cost` is refused rather than ignored.
+tokens those prices cover. The actual model is missing from its output, so it is read from Codex's log of the messages
+OpenAI sends, which name the model that answered. That log is not a stable interface, so if it changes the model goes
+back to "not reported". Agent turns are not reported, and nor are tokens when a run is interrupted. Codex
+cannot stop at a cost, so an explicit `--max-cost` is refused rather than ignored.
 
 **Isolated grading.** Each grading uses a new container with no network, a non-root user, no capabilities, a
 read-only filesystem, one CPU, 512 MB of memory and 64 processes. The tests get 10 seconds in total. The container
