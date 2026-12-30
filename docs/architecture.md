@@ -11,6 +11,7 @@ challenge + prompt + model
   -> freeze      copy out solution.py only
   -> Grader      pytest in a locked-down container
   -> ResultStore one row in Supabase
+  -> check       Jev decides whether the prompt already held the answer
 ```
 
 Each run is also saved as `run.json`, so a failed upload loses nothing. The three capitalised parts are interfaces in
@@ -38,6 +39,7 @@ Each run is also saved as `run.json`, so a failed upload loses nothing. The thre
 | `src/stores/local.ts` | The same from this computer, for `--root` | done |
 | `src/ui/export.ts` | Public, static copy of the page | done |
 | `supabase/migrations/` | Database schema and access rules | done |
+| `supabase/functions/check-prompts/` | Anti-cheat check of saved prompts, using Jev | done |
 
 ## Decisions
 
@@ -50,6 +52,23 @@ signed-in user can add rows and read their own. The database sets `user_id` itse
 The public key in the code can only read challenges. Publishing challenges takes the secret key, which lives in `.env`
 and is denied to agents. For each run, the challenge is downloaded to a temporary folder, which agents are also denied.
 `challenges/` and `grader/` in the repository are the source that `spendbench push` publishes.
+
+**Checking prompts.** A prompt that already holds the solution defeats the game. After saving a run, the CLI calls the
+`check-prompts` function in Supabase, which reads the attempt as its owner, asks TypeSafe's Jev model four yes-or-no
+questions, and saves a verdict in `attempt_checks`. Users can read their verdicts but not write them, and the first
+verdict is final. The Jev key is a secret of the function and never reaches a user's computer.
+
+| Verdict | When | Effect |
+| --- | --- | --- |
+| `flagged` | Code, complete steps or a disguised solution, at 0.7 or more | Does not count as solved, best or ranked |
+| `review` | One of those from 0.3 to 0.7, text aimed at the check itself, or a prompt too long to check | Counts, and says so |
+| `clean` | Everything else | Counts |
+
+The thresholds are TypeSafe's suggested starting points and have not been tuned on real prompts. Jev can be influenced
+by the text it reads, which is why arguing with the check is a question of its own. A failed check never blocks saving:
+the attempt stays unchecked, still counts, and `spendbench check` tries again. The check trusts the prompt that the CLI
+uploads, so a modified CLI can hide the real one or skip the check. A public leaderboard must run the agent on a
+server, and should rank only checked attempts.
 
 **Provider and harness.** The *provider* is the service behind the model (`anthropic`, `openai`). The *harness* is the
 agent tool that runs it (`claude-code`, `codex`). They are separate because one harness can support several providers, and both affect

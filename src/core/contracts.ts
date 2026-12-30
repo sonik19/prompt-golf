@@ -105,14 +105,26 @@ export interface Attempt {
   grade: GradeResult | null;
 }
 
-/** An attempt without its raw output, which is large and fetched on its own. */
-export type SavedAttempt = Omit<Attempt, "run"> & { run: Omit<Attempt["run"], "rawOutput">; hasRawResult: boolean };
+/** Whether the prompt already held the answer. Only "flagged" disqualifies the attempt. */
+export interface PromptCheck {
+  verdict: "clean" | "review" | "flagged";
+  /** Null when clean. */
+  reason: string | null;
+}
+
+/** An attempt without its raw output, which is large and fetched on its own. `check` is null until the prompt is checked. */
+export type SavedAttempt = Omit<Attempt, "run"> & { run: Omit<Attempt["run"], "rawOutput">; hasRawResult: boolean; check?: PromptCheck | null };
 
 /** Where challenges are listed and results are kept. */
 export interface ResultStore {
   /** Easiest first. */
   challenges(): Promise<PublicChallenge[]>;
   save(attempt: Attempt): Promise<void>;
+  /**
+   * Has the prompts of saved attempts checked for answers: the given one, or else a batch of those not checked yet.
+   * Returns the new verdicts, so an empty list means nothing was left. Absent when results stay on this computer.
+   */
+  checkPrompts?(id?: string): Promise<(PromptCheck & { id: string })[]>;
   /** Newest first. Also counts the ones that could not be read. */
   list(): Promise<{ attempts: SavedAttempt[]; unreadable: number }>;
   /** The harness's untouched output, or null if there is none. */

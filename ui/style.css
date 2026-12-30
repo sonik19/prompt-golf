@@ -135,6 +135,9 @@ select.in option { background: var(--surface); color: var(--ink); }
 .res.gf>i::before { left: 7px; top: 5.5px; width: 2px; height: 5px; background: var(--t); }
 .res.gf>i::after { left: 7px; top: 11.5px; width: 2px; height: 2px; background: var(--t); }
 .res.ng>i { border-style: dashed; }
+.res.fl { --c: var(--bad); --t: var(--bad-t); }
+.res.fl>i::before { left: 1px; top: 5px; width: 10px; height: 2px; background: var(--c); transform: rotate(45deg); }
+.res.fl>i::after { display: none; }
 .res.big { font-size: 19px; padding: 9px 13px 9px 11px; gap: 9px; }
 
 .diff { display: inline-flex; align-items: flex-end; gap: 2px; font-weight: 600; font-size: 14px; line-height: 1; white-space: nowrap; }

@@ -87,6 +87,23 @@ Challenges and results are stored in Supabase. `login` signs you in with GitHub 
 
 `challenges/` and `grader/` are where challenges are written. Runs use the versions in Supabase, so publish your changes with `npm run spendbench -- push`. Only the project's owner can do that: it needs the Supabase secret key in `.env` (see `.env.example`), which gives full access to the database, so keep it on your own computer.
 
+After a run is saved, its prompt is checked for answers. The model has to find the solution itself, so a prompt that already holds it, as code, as complete steps or in disguise, is *disqualified*: the result stays in your submissions but does not count. Advice, edge cases and naming an approach are fine. If the check is unsure, it says so and the result counts. If the check could not be made, `spendbench check` makes it later. The check sends your prompt and the challenge's text to [TypeSafe](https://typesafe.ai)'s Jev model. Runs with `--root` are not checked or sent.
+
+### Setting up the prompt check
+
+Only the project's owner needs this, once, from a checkout and in this order. The new site and CLI read the table that the first step creates.
+
+```bash
+npx supabase link --project-ref zpqzzkujfukzgzzziiza
+npx supabase db push
+npx supabase secrets set --env-file <file holding TYPESAFE_API_KEY=...>
+npx supabase functions deploy check-prompts
+```
+
+Before relying on the thresholds, try them on the real model: with `TYPESAFE_API_KEY` set, `node --test test/check-prompts.test.ts` also classifies a few labelled prompts.
+
+### Options and results
+
 Leave out `--model` or `--prompt` to be asked for them, or use `--prompt-file`. `--provider` is the service behind the model and `--harness` the agent tool that runs it; the choices are `anthropic` with `claude-code` (the default) and `openai` with `codex`. Give either one and the other follows. Set the reasoning effort with `--effort low|medium|high|xhigh|max`; it is saved with the run. The prompt is sent exactly as written, so it has to point the model at `task.md`.
 
 Each run is one fresh agent session. Its result is saved to your account, and its files stay in a new folder under `~/.spendbench/runs/`. If the upload fails, the run is not lost: `spendbench upload <folder>` tries again. The folder holds:

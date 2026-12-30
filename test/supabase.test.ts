@@ -24,6 +24,8 @@ const ATTEMPT: Attempt = {
   grade: { status: "graded", passed: 7, total: 8, failures: [{ test: "t", message: "m" }] },
 };
 
+const CHECK = { verdict: "clean", reason: null };
+
 const LOGIN = { current: async () => ({ accessToken: "user-token", name: "octocat" }) };
 
 /** A stand-in for Supabase's API. No real database is used. */
@@ -49,11 +51,11 @@ test("saves an attempt as the signed-in user and reads the same one back", async
     if (request.method === "POST") saved = body[0];
     if (request.method === "POST") return [201];
     const { raw_output, ...row } = saved;
-    return [200, request.url!.includes("select=raw_output") ? [{ raw_output }] : [{ ...row, has_raw_output: raw_output !== null }]];
+    return [200, request.url!.includes("select=raw_output") ? [{ raw_output }] : [{ ...row, has_raw_output: raw_output !== null, check: CHECK }]];
   });
   await store.save(ATTEMPT);
   const { rawOutput, ...run } = ATTEMPT.run;
-  assert.deepEqual(await store.list(), { attempts: [{ ...ATTEMPT, run, hasRawResult: true }], unreadable: 0 });
+  assert.deepEqual(await store.list(), { attempts: [{ ...ATTEMPT, run, hasRawResult: true, check: CHECK }], unreadable: 0 });
   assert.equal(await store.rawResult(ATTEMPT.id), rawOutput);
   assert.ok(calls.every(({ key, login }) => key === PUBLISHABLE_KEY && login === "Bearer user-token"), "never the secret key");
   assert.ok(!("user_id" in calls[0]!.body[0]), "the database decides the owner");
@@ -124,6 +126,21 @@ test("keeps a run that could not be uploaded, ready to upload again", async (t) 
   assert.equal(await storeAttempt(store, ATTEMPT, dir), false);
   assert.match(String(error.mock.calls[0]!.arguments[0]), /safe on this computer.* upload /s);
   assert.deepEqual(loadAttempt(dir), ATTEMPT);
+});
+
+test("has the prompt checked after an upload, and keeps the upload if that fails", async (t) => {
+  const log = t.mock.method(console, "log", () => {});
+  const error = t.mock.method(console, "error", () => {});
+  let status = 200;
+  const { store, calls } = await fakeApi(t, (request) => (request.url!.startsWith("/functions/")
+    ? [status, status === 200 ? [{ id: ATTEMPT.id, verdict: "flagged", reason: "The reason." }] : { message: "Try later" }] : [201]));
+  assert.equal(await storeAttempt(store, ATTEMPT, "/run"), true);
+  assert.match(String(log.mock.calls[0]!.arguments[0]), /disqualified\. The reason\./);
+  assert.deepEqual([calls[1]!.url, calls[1]!.login, calls[1]!.body], ["/functions/v1/check-prompts", "Bearer user-token", { id: ATTEMPT.id }]);
+  status = 502;
+  assert.equal(await storeAttempt(store, ATTEMPT, "/run"), true);
+  assert.match(String(error.mock.calls[0]!.arguments[0]), /not checked.*Try later.*spendbench check/s);
+  assert.equal(await storeAttempt({ save: async () => {} }, ATTEMPT, "/run"), true, "runs kept on this computer are not checked");
 });
 
 test("reads the secret key from a file", { skip: process.env.SUPABASE_SECRET_KEY !== undefined }, (t) => {

@@ -4,7 +4,7 @@ import { key, url } from "./config.js";
 const PAGE = 1000;
 const ATTEMPT = "id,createdAt:created_at,challengeId:challenge_id,challengeVersion:challenge_version,mode,provider,harness,requestedModel:requested_model,"
   + "effort,prompt,userPrompts:user_prompts,solution,status,error,models,input:input_tokens,output:output_tokens,cacheRead:cache_read_tokens,"
-  + "cacheWrite:cache_write_tokens,estimatedCostUsd:estimated_cost_usd,agentTurns:agent_turns,durationMs:duration_ms,grade";
+  + "cacheWrite:cache_write_tokens,estimatedCostUsd:estimated_cost_usd,agentTurns:agent_turns,durationMs:duration_ms,grade,check:attempt_checks(verdict,reason)";
 
 // supabase.js, loaded before this module, defines `supabase`.
 const client = supabase.createClient(url, key, { auth: { flowType: "pkce" } });

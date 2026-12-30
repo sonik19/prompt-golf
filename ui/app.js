@@ -205,8 +205,13 @@ const effortOf = ({ effort }) => effort ?? "default";
 const setupOf = (attempt) => [modelOf(attempt), effortOf(attempt), seconds(attempt.run.durationMs)].join(", ");
 const challengeOf = (id) => data.challenges.find((c) => c.id === id);
 const titleOf = (id) => challengeOf(id)?.title ?? id;
-const isSolved = ({ grade }) => grade !== null && grade.passed === grade.total;
+const passedAll = ({ grade }) => grade !== null && grade.passed === grade.total;
+/** The prompt already held the answer, so the attempt counts for nothing. */
+const isFlagged = ({ check }) => check?.verdict === "flagged";
+const isSolved = (attempt) => passedAll(attempt) && !isFlagged(attempt);
 const hasScore = ({ grade }) => grade !== null && grade.passed !== null;
+const isRanked = (attempt) => hasScore(attempt) && !isFlagged(attempt);
+const CHECKS = { clean: "Passed", review: "Unsure, still counts", flagged: "Disqualified" };
 /** Adds up the values that were reported. Null if none were. */
 const total = (values) => {
   const reported = values.filter((value) => value !== null);
@@ -227,6 +232,7 @@ const isBest = (attempt) => bestFor(attempt.challengeId) === attempt;
 /** Each result has a shape and a word, so it never depends on colour alone. The last part explains it. */
 function verdict(attempt) {
   const { grade, run } = attempt;
+  if (isFlagged(attempt)) return ["fl", "Disqualified", `${attempt.check.reason} It doesn't count.`];
   if (!grade) return ["ng", "Not graded", "This attempt was never graded."];
   if (grade.status === "error") return ["gf", "Grading failed", "The grader stopped. This says nothing about the solution."];
   if (isSolved(attempt)) return ["ok", "Accepted", isBest(attempt) ? "Your cheapest pass." : "Every test passed."];
@@ -282,7 +288,7 @@ function progressPanel() {
 /** Players in order, overall or for one challenge. Only you, because there is no public ranking yet. */
 function rankings(challengeId) {
   const results = challengeId
-    ? attemptsFor(challengeId).filter(hasScore).sort(byRank).slice(0, 1)
+    ? attemptsFor(challengeId).filter(isRanked).sort(byRank).slice(0, 1)
     : data.challenges.map(({ id }) => bestFor(id)).filter(Boolean);
   if (results.length === 0) return [];
   const used = results.map(modelOf);
@@ -311,7 +317,7 @@ function rankTable(rows, challengeId) {
 
 /** Your top attempts on the challenge you have tried most, to show how ranking works. Null until there are two to rank. */
 function topAttempts() {
-  const [ranked] = data.challenges.map(({ id }) => attemptsFor(id).filter(hasScore).sort(byRank)).sort((a, b) => b.length - a.length);
+  const [ranked] = data.challenges.map(({ id }) => attemptsFor(id).filter(isRanked).sort(byRank)).sort((a, b) => b.length - a.length);
   if (!ranked || ranked.length < 2) return null;
   const { challengeId } = ranked[0];
   return el("div", { class: "stack tight" },
@@ -689,6 +695,7 @@ function runPage(id) {
     ["Input tokens", input], ["Cached input tokens", cacheRead], ["Cache write tokens", cacheWrite], ["Output tokens", output],
     ["Total tokens", counts.includes(null) ? null : sum(counts)], ["User prompts", attempt.userPrompts], ["Agent turns", run.agentTurns],
     ["Agent time", seconds(run.durationMs)], ["Cost basis", "API prices, estimate"],
+    ["Prompt check", CHECKS[attempt.check?.verdict] ?? "Not checked"],
   ];
   const section = (title, ...children) => el("section", { class: "stack tight" }, el("h2", {}, title), ...children);
 
@@ -705,12 +712,14 @@ function runPage(id) {
         .map(([label, value]) => el("div", {}, el("dt", {}, label), el("dd", {}, value))))),
     el("div", { class: "side" },
       el("div", { class: "stack roomy" },
+        ["flagged", "review"].includes(attempt.check?.verdict) && failure(isFlagged(attempt) ? "This attempt doesn't count." : "The prompt check was unsure.",
+          isFlagged(attempt) ? `${attempt.check.reason} The model has to find the solution itself.` : `${attempt.check.reason} The attempt still counts.`),
         run.error && failure("The agent reported an error.", run.error),
         missed > 0
           ? el("section", { class: "stack" }, el("h2", {}, `${plural(missed, "test")} did not pass`),
               grade.failures.length > 0 && el("div", { class: "panel" }, el("ul", { class: "fails" }, grade.failures.map((f) =>
                 el("li", {}, el("span", { class: "nm" }, f.test), el("pre", { tabindex: "0" }, f.message))))))
-          : el("section", { class: "stack snug" }, el("h2", {}, "Tests"), muted(isSolved(attempt) ? `All ${plural(grade.total, "hidden test")} passed.` : verdict(attempt)[2])),
+          : el("section", { class: "stack snug" }, el("h2", {}, "Tests"), muted(passedAll(attempt) ? `All ${plural(grade.total, "hidden test")} passed.` : verdict(attempt)[2])),
         grade?.error && section("Grading error", codeBox(grade.error, { wrap: true })),
         section("Prompt", codeBox(attempt.prompt, { title: el("span", {}, plural(attempt.prompt.length, "character")), wrap: true })),
         section("Solution", attempt.solution === null ? muted("The agent left no solution file.") : codeBox(attempt.solution, { title: el("span", { class: "mono" }, "solution.py") }))),
