@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { Command, InvalidArgumentError, Option } from "commander";
 import { doctor } from "./commands/doctor.ts";
 import { grade } from "./commands/grade.ts";
-import { run, type RunOptions } from "./commands/run.ts";
+import { formatCheck, run, storeAttempt, type RunOptions } from "./commands/run.ts";
 import { loadChallenge } from "./core/challenges.ts";
 import { SpendBenchError, InfrastructureError } from "./core/errors.ts";
 import { loadAttempt } from "./core/workspace.ts";
@@ -124,8 +124,23 @@ program
   .argument("<folder>", "the run's folder in ~/.spendbench/runs")
   .action(async (folder: string) => {
     const attempt = loadAttempt(resolve(folder));
-    await new SupabaseStore().save(attempt);
-    console.log(`Uploaded ${attempt.id}.`);
+    if (await storeAttempt(new SupabaseStore(), attempt, resolve(folder))) console.log(`Uploaded ${attempt.id}.`);
+    else process.exitCode = 2;
+  });
+
+program
+  .command("check")
+  .description("have the prompts of your saved runs checked for answers, if that has not happened yet")
+  .action(async () => {
+    const source = new SupabaseStore();
+    let count = 0;
+    for (;;) {
+      const checks = await source.checkPrompts();
+      if (checks.length === 0) break;
+      count += checks.length;
+      for (const check of checks) console.log(`${check.id}  ${formatCheck(check)}`);
+    }
+    console.log(count === 0 ? "Every prompt is already checked." : `Checked ${count} ${count === 1 ? "prompt" : "prompts"}.`);
   });
 
 program

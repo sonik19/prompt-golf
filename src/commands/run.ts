@@ -2,7 +2,7 @@ import { existsSync, lstatSync, readFileSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import type { Challenge } from "../core/challenges.ts";
-import type { Attempt, Grader, HarnessResult, ResultStore } from "../core/contracts.ts";
+import type { Attempt, Grader, HarnessResult, PromptCheck, ResultStore } from "../core/contracts.ts";
 import { SpendBenchError } from "../core/errors.ts";
 import { SESSION_FILE } from "../stores/session.ts";
 import { ENV_FILE } from "../stores/supabase.ts";
@@ -89,19 +89,36 @@ export function formatAttempt({ run, provider, harness, requestedModel, effort, 
   return rows.map(([label, value]) => `${label.padEnd(15)}${value}`).join("\n");
 }
 
-/** The run was paid for, so a failed upload is reported and never loses it. Returns whether it was stored. */
-export async function storeAttempt(store: Pick<ResultStore, "save">, attempt: Attempt, runDir: string): Promise<boolean> {
+/** What a store must do to keep a run. */
+type RunStore = Pick<ResultStore, "save" | "checkPrompts">;
+
+export function formatCheck({ verdict, reason }: PromptCheck): string {
+  if (verdict === "clean") return "passed";
+  return verdict === "review" ? `unsure. ${reason} The result still counts.` : `disqualified. ${reason} The result does not count.`;
+}
+
+/**
+ * The run was paid for, so a failed upload is reported and never loses it. Returns whether it was stored. A failed
+ * prompt check does not change that, because it can be made later.
+ */
+export async function storeAttempt(store: RunStore, attempt: Attempt, runDir: string): Promise<boolean> {
   try {
     await store.save(attempt);
-    return true;
   } catch (error) {
     console.error(`The result was not uploaded: ${(error as Error).message}\nIt is safe on this computer. Try again with: spendbench upload ${runDir}`);
     return false;
   }
+  try {
+    const [check] = (await store.checkPrompts?.(attempt.id)) ?? [];
+    if (check) console.log(`${"Prompt check".padEnd(15)}${formatCheck(check)}`);
+  } catch (error) {
+    console.error(`The result is saved, but its prompt was not checked: ${(error as Error).message}\nTry again with: spendbench check`);
+  }
+  return true;
 }
 
 /** Runs, grades and stores one one-shot attempt. Returns the exit code. */
-export async function run(challenge: Challenge, grader: Grader, options: RunOptions, store: Pick<ResultStore, "save">): Promise<number> {
+export async function run(challenge: Challenge, grader: Grader, options: RunOptions, store: RunStore): Promise<number> {
   const { harness, provider } = selectHarness(options.harness, options.provider);
   if (options.maxCost !== undefined && !harness.limitsCost) {
     throw new SpendBenchError(`Harness "${harness.id}" cannot stop at a cost, so --max-cost would have no effect. Use --timeout instead.`);

@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { parseEnv } from "node:util";
 import { listChallenges, loadChallenge, readTask, type Challenge, type PublicChallenge } from "../core/challenges.ts";
-import type { Attempt, GradeResult, ResultStore, SavedAttempt } from "../core/contracts.ts";
+import type { Attempt, GradeResult, PromptCheck, ResultStore, SavedAttempt } from "../core/contracts.ts";
 import { SpendBenchError, InfrastructureError } from "../core/errors.ts";
 import { PROJECT_URL, PUBLISHABLE_KEY } from "./project.ts";
 import { Session } from "./session.ts";
@@ -47,7 +47,7 @@ interface AttemptRow {
   grade: GradeResult | null;
 }
 const COLUMNS = "id,created_at,challenge_id,challenge_version,mode,provider,harness,requested_model,effort,prompt,user_prompts,solution,status,error,models,"
-  + "input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,estimated_cost_usd,agent_turns,duration_ms,grade,has_raw_output";
+  + "input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,estimated_cost_usd,agent_turns,duration_ms,grade,check:attempt_checks(verdict,reason),has_raw_output";
 
 function toRow({ run, ...attempt }: Attempt): AttemptRow & { raw_output: string | null } {
   return {
@@ -78,7 +78,7 @@ function toRow({ run, ...attempt }: Attempt): AttemptRow & { raw_output: string 
   };
 }
 
-function fromRow(row: AttemptRow & { has_raw_output: boolean }): SavedAttempt {
+function fromRow(row: AttemptRow & { has_raw_output: boolean; check: PromptCheck | null }): SavedAttempt {
   return {
     id: row.id,
     createdAt: row.created_at,
@@ -103,6 +103,7 @@ function fromRow(row: AttemptRow & { has_raw_output: boolean }): SavedAttempt {
     },
     grade: row.grade,
     hasRawResult: row.has_raw_output,
+    check: row.check,
   };
 }
 
@@ -124,7 +125,7 @@ export class SupabaseStore implements ResultStore {
     this.session = session;
   }
 
-  private async request<T>(role: Role, path: string, rows?: object[], prefer?: string): Promise<T> {
+  private async request<T>(role: Role, path: string, rows?: object, prefer?: string): Promise<T> {
     if (role === "owner" && !this.secretKey) {
       throw new InfrastructureError("This needs the Supabase secret key. Copy .env.example to .env and add it there.");
     }
@@ -132,12 +133,12 @@ export class SupabaseStore implements ResultStore {
     let response: Response;
     let body: string;
     try {
-      response = await fetch(`${this.url}/rest/v1/${path}`, {
+      response = await fetch(`${this.url}/${path.startsWith("functions/") ? "" : "rest/v1/"}${path}`, {
         method: rows ? "POST" : "GET",
         headers: {
           apikey: role === "owner" ? this.secretKey! : PUBLISHABLE_KEY,
           ...(login ? { Authorization: `Bearer ${login.accessToken}` } : {}),
-          ...(rows ? { "Content-Type": "application/json", Prefer: prefer! } : {}),
+          ...(rows ? { "Content-Type": "application/json", ...(prefer ? { Prefer: prefer } : {}) } : {}),
         },
         body: rows && JSON.stringify(rows, storable),
         signal: AbortSignal.timeout(30_000),
@@ -212,6 +213,10 @@ export class SupabaseStore implements ResultStore {
   /** Saves an attempt to the signed-in user's account. One that is already there stays as it is, so an upload can be repeated. */
   async save(attempt: Attempt): Promise<void> {
     await this.request("user", "attempts?on_conflict=id", [toRow(attempt)], "resolution=ignore-duplicates,return=minimal");
+  }
+
+  async checkPrompts(id?: string): Promise<(PromptCheck & { id: string })[]> {
+    return this.request("user", "functions/v1/check-prompts", { id });
   }
 
   async list(): Promise<{ attempts: SavedAttempt[]; unreadable: number }> {

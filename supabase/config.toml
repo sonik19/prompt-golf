@@ -1,0 +1,4 @@
+# The function passes the caller's login on to the database, which verifies it. The platform's own check only
+# understands legacy keys.
+[functions.check-prompts]
+verify_jwt = false
