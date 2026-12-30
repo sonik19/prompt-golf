@@ -4,7 +4,7 @@ import { key, url } from "./config.js";
 const PAGE = 1000;
 const ATTEMPT = "id,createdAt:created_at,challengeId:challenge_id,challengeVersion:challenge_version,mode,provider,harness,requestedModel:requested_model,"
   + "effort,prompt,userPrompts:user_prompts,solution,status,error,models,input:input_tokens,output:output_tokens,cacheRead:cache_read_tokens,"
-  + "cacheWrite:cache_write_tokens,estimatedCostUsd:estimated_cost_usd,agentTurns:agent_turns,durationMs:duration_ms,grade,check:attempt_checks(verdict,reason)";
+  + "cacheWrite:cache_write_tokens,estimatedCostUsd:estimated_cost_usd,agentTurns:agent_turns,durationMs:duration_ms,grade,check:attempt_checks(verdict,reason),report:attempt_reports(createdAt:created_at)";
 
 // supabase.js, loaded before this module, defines `supabase`.
 const client = supabase.createClient(url, key, { auth: { flowType: "pkce" } });
@@ -40,6 +40,13 @@ async function loadAttempts() {
     })));
     if (page.length < PAGE) return attempts;
   }
+}
+
+/** Tells the project's owner that a disqualification looks wrong. `message` may be empty. */
+export async function reportCheck(attemptId, message) {
+  const { error } = await client.from("attempt_reports").insert({ attempt_id: attemptId, message: message || null });
+  // 23505: already reported, for example in another tab.
+  if (error && error.code !== "23505") throw new Error("Your report wasn't sent. Try again in a moment.");
 }
 
 export async function loadData() {
