@@ -64,6 +64,7 @@ export const discussion = {
   /** Returns the saved post. The database fills in its author. */
   async post(challengeId, body) {
     const { data, error } = await client.from("discussion_posts").insert({ challenge_id: challengeId, body }).select(POST).single();
+    if (error?.code === "PT429") throw new Error("You can post 5 times in 10 minutes. Wait a little, then try again.");
     if (error) throw new Error("Your post wasn't sent. Try again in a moment.");
     return data;
   },

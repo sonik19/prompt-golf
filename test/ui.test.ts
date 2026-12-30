@@ -168,4 +168,6 @@ test("loads, adds and deletes discussion posts", async (t) => {
   await assert.rejects(discussion.list("anagram"), /isn't responding/);
   await assert.rejects(discussion.post("anagram", "Hi"), /wasn't sent/);
   await assert.rejects(discussion.remove(101), /wasn't deleted/);
+  answer = { data: null, error: { code: "PT429" } };
+  await assert.rejects(discussion.post("anagram", "Hi"), /5 times in 10 minutes/);
 });

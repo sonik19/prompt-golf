@@ -76,8 +76,9 @@ server, and should rank only checked attempts.
 
 **Discussions.** Each challenge has one on the hosted site, stored in `discussion_posts`. Unlike results, posts are public.
 Signed-in users can add posts and delete their own, but not edit them. A trigger sets the author from the identity that
-GitHub confirmed, because users can change the name in their own profile data. Posts are shown as plain text. There is no
-moderation or rate limit yet: the project's owner deletes unwanted posts in the table.
+GitHub confirmed, because users can change the name in their own profile data. The same trigger refuses a
+sixth post by one user within 10 minutes, counting the posts they have not deleted. Posts are shown as plain text. There
+is no moderation screen yet: the project's owner deletes unwanted posts in the table.
 
 **Provider and harness.** The *provider* is the service behind the model (`anthropic`, `openai`). The *harness* is the
 agent tool that runs it (`claude-code`, `codex`). They are separate because one harness can support several providers, and both affect
