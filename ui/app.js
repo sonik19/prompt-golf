@@ -1,5 +1,5 @@
 // Text is only ever added as text nodes, never as HTML, because prompts and solutions are untrusted.
-import { account, loadData } from "./data.js";
+import { account, loadData, reportCheck } from "./data.js";
 
 const main = document.querySelector("#main");
 const PROVIDERS = { anthropic: "Anthropic", openai: "OpenAI" };
@@ -677,6 +677,36 @@ function gain(attempt) {
   return earlier.length && saved > 0 ? el("p", { class: "gain" }, `${cost(saved)} cheaper than your previous best, ${cost(previous)}.`) : null;
 }
 
+/** Unsent notes, by attempt, so that a refresh doesn't lose them. */
+const reportNotes = {};
+
+/** Lets a player object to a disqualification. It is saved for the project's owner and changes nothing by itself. */
+function reportArea(attempt) {
+  if (attempt.report) return note(`You reported this decision on ${date(attempt.report.createdAt)}. The attempt stays disqualified unless the decision is changed.`);
+  if (!reportCheck) return note("Is this wrong? ", el("a", { href: `https://spendbench.dev/#/run/${attempt.id}`, target: "_blank", rel: "noopener" }, "Report it on spendbench.dev"));
+  const error = el("p", { class: "report-error", role: "alert" });
+  const button = el("button", { type: "submit", class: "btn quiet small" }, "Report this decision");
+  const send = async (event) => {
+    event.preventDefault();
+    button.disabled = true;
+    error.textContent = "";
+    try {
+      await reportCheck(attempt.id, (reportNotes[attempt.id] ?? "").trim());
+    } catch (problem) {
+      error.textContent = problem.message;
+      button.disabled = false;
+      return;
+    }
+    delete reportNotes[attempt.id];
+    attempt.report = { createdAt: new Date().toISOString() };
+    render();
+  };
+  return el("form", { class: "stack tight", onsubmit: send },
+    el("label", { for: "report" }, el("strong", {}, "Is this wrong?"), " ", el("span", { class: "muted" }, "Say why, if you like.")),
+    el("textarea", { class: "in", id: "report", rows: "3", maxlength: "2000", value: reportNotes[attempt.id] ?? "", oninput: (event) => { reportNotes[attempt.id] = event.target.value; } }),
+    el("div", { class: "row" }, button), error);
+}
+
 function runPage(id) {
   const attempt = data.attempts.find((a) => a.id === id);
   if (!attempt) return missing("This submission doesn't exist.");
@@ -714,6 +744,7 @@ function runPage(id) {
       el("div", { class: "stack roomy" },
         ["flagged", "review"].includes(attempt.check?.verdict) && failure(isFlagged(attempt) ? "This attempt doesn't count." : "The prompt check was unsure.",
           isFlagged(attempt) ? `${attempt.check.reason} The model has to find the solution itself.` : `${attempt.check.reason} The attempt still counts.`),
+        isFlagged(attempt) && reportArea(attempt),
         run.error && failure("The agent reported an error.", run.error),
         missed > 0
           ? el("section", { class: "stack" }, el("h2", {}, `${plural(missed, "test")} did not pass`),

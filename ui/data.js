@@ -1,6 +1,9 @@
 /** The local page shows this computer's owner everything, so it has no sign-in. */
 export const account = null;
 
+/** The local page only reads. Reports are sent from the hosted site. */
+export const reportCheck = null;
+
 /** Loads everything from the local server. The hosted site uses data-hosted.js in place of this file. */
 export async function loadData() {
   let response;

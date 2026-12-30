@@ -309,6 +309,8 @@ body.ws { height: 100dvh; min-height: 640px; display: flex; flex-direction: colu
 .skel { height: 14px; border-radius: 4px; background: var(--sunk); }
 .alert { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; background: var(--bad-t); color: var(--bad); border-radius: 6px; padding: 14px 16px; }
 .alert p { flex: 1 1 260px; color: var(--ink); }
+.report-error { color: var(--bad); }
+.report-error:empty { display: none; }
 .hang i { animation: aa-hang .5s cubic-bezier(.2, .9, .3, 1) backwards; }
 .hang i:nth-of-type(2) { animation-delay: .07s; }
 .hang i:nth-of-type(3) { animation-delay: .14s; }

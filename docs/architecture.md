@@ -58,6 +58,10 @@ and is denied to agents. For each run, the challenge is downloaded to a temporar
 questions, and saves a verdict in `attempt_checks`. Users can read their verdicts but not write them, and the first
 verdict is final. The Jev key is a secret of the function and never reaches a user's computer.
 
+Players can report a disqualification on the hosted site, once per attempt and with an optional note. Reports go to
+`attempt_reports`; the database accepts them only from the attempt's owner and only for a `flagged` verdict. Nothing acts
+on a report automatically: the project's owner reads them and can correct the verdict in `attempt_checks`.
+
 | Verdict | When | Effect |
 | --- | --- | --- |
 | `flagged` | Code, complete steps or a disguised solution, at 0.7 or more | Does not count as solved, best or ranked |

@@ -96,11 +96,13 @@ test("exports a public site that shows results only to a signed-in user", async 
 
   let session: any = null;
   const tables: string[] = [];
+  const inserted: any[] = [];
+  let insertError: any = null;
   const row = { id: "r", status: "completed", error: null, models: ["m"], input: 1, output: 2, cacheRead: null, cacheWrite: 4, estimatedCostUsd: 0.1, agentTurns: 3, durationMs: 10, grade: null };
   const query = (table: string): any => {
     tables.push(table);
     const result = Promise.resolve({ data: table === "attempts" ? [row] : [{ id: "x" }], error: null });
-    const chain: any = Object.assign(result, { select: () => chain, order: () => chain, range: () => chain });
+    const chain: any = Object.assign(result, { select: () => chain, order: () => chain, range: () => chain, insert: (row: any) => { inserted.push([table, row]); return Promise.resolve({ error: insertError }); } });
     return chain;
   };
   const auth = { initialize: async () => ({ error: null }), getSession: async () => ({ data: { session } }) };
@@ -111,7 +113,7 @@ test("exports a public site that shows results only to a signed-in user", async 
   globals.history = { replaceState: (...args: string[]) => replaced.push(args[2]!) };
   t.after(() => { for (const name of ["supabase", "location", "history"]) delete globals[name]; });
 
-  const { account, loadData } = await import(pathToFileURL(join(out, "data.js")).href);
+  const { account, loadData, reportCheck } = await import(pathToFileURL(join(out, "data.js")).href);
   assert.deepEqual(await loadData(), { challenges: [{ id: "x" }], attempts: [] });
   assert.deepEqual([tables, account.user, account.error, replaced], [["challenges"], null, "Sign-in was cancelled.", ["/"]]);
 
@@ -123,4 +125,12 @@ test("exports a public site that shows results only to a signed-in user", async 
     id: "r", grade: null,
     run: { status: "completed", error: null, models: ["m"], tokens: { input: 1, output: 2, cacheRead: null, cacheWrite: 4 }, estimatedCostUsd: 0.1, agentTurns: 3, durationMs: 10 },
   });
+
+  await reportCheck("r", "It was only an example.");
+  await reportCheck("r", "");
+  assert.deepEqual(inserted, [["attempt_reports", { attempt_id: "r", message: "It was only an example." }], ["attempt_reports", { attempt_id: "r", message: null }]]);
+  insertError = { code: "23505" };
+  await reportCheck("r", "again");
+  insertError = { code: "42501" };
+  await assert.rejects(reportCheck("r", ""), /wasn't sent/);
 });
