@@ -74,6 +74,11 @@ the attempt stays unchecked, still counts, and `spendbench check` tries again. T
 uploads, so a modified CLI can hide the real one or skip the check. A public leaderboard must run the agent on a
 server, and should rank only checked attempts.
 
+**Discussions.** Each challenge has one on the hosted site, stored in `discussion_posts`. Unlike results, posts are public.
+Signed-in users can add posts and delete their own, but not edit them. A trigger sets the author from the identity that
+GitHub confirmed, because users can change the name in their own profile data. Posts are shown as plain text. There is no
+moderation or rate limit yet: the project's owner deletes unwanted posts in the table.
+
 **Provider and harness.** The *provider* is the service behind the model (`anthropic`, `openai`). The *harness* is the
 agent tool that runs it (`claude-code`, `codex`). They are separate because one harness can support several providers, and both affect
 results. An unsupported combination is refused before anything runs.

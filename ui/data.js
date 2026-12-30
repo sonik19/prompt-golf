@@ -4,6 +4,9 @@ export const account = null;
 /** The local page only reads. Reports are sent from the hosted site. */
 export const reportCheck = null;
 
+/** Discussions are public, so they are only on the hosted site. */
+export const discussion = null;
+
 /** Loads everything from the local server. The hosted site uses data-hosted.js in place of this file. */
 export async function loadData() {
   let response;

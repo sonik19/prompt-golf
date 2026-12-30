@@ -309,8 +309,13 @@ body.ws { height: 100dvh; min-height: 640px; display: flex; flex-direction: colu
 .skel { height: 14px; border-radius: 4px; background: var(--sunk); }
 .alert { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; background: var(--bad-t); color: var(--bad); border-radius: 6px; padding: 14px 16px; }
 .alert p { flex: 1 1 260px; color: var(--ink); }
-.report-error { color: var(--bad); }
-.report-error:empty { display: none; }
+.form-error { color: var(--bad); }
+.form-error:empty { display: none; }
+textarea.prose { font-family: var(--text); font-size: 15px; }
+.posts { list-style: none; padding: 0; }
+.posts li { padding: 14px 20px 16px; display: flex; flex-direction: column; gap: 8px; }
+.posts li+li { border-top: 1px solid var(--line); }
+.post-body { white-space: pre-wrap; overflow-wrap: anywhere; }
 .hang i { animation: aa-hang .5s cubic-bezier(.2, .9, .3, 1) backwards; }
 .hang i:nth-of-type(2) { animation-delay: .07s; }
 .hang i:nth-of-type(3) { animation-delay: .14s; }

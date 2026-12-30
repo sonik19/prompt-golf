@@ -49,6 +49,30 @@ export async function reportCheck(attemptId, message) {
   if (error && error.code !== "23505") throw new Error("Your report wasn't sent. Try again in a moment.");
 }
 
+const POST = "id,createdAt:created_at,author,userId:user_id,body";
+/** Posts loaded at a time. */
+const POSTS = 50;
+
+/** What players say about a challenge. Anyone can read it, and signed-in users can post. */
+export const discussion = {
+  /** The newest posts first, or those older than the post with the ID `before`. `more` says whether older ones remain. */
+  async list(challengeId, before) {
+    const query = client.from("discussion_posts").select(POST).eq("challenge_id", challengeId);
+    const posts = await rows((before ? query.lt("id", before) : query).order("id", { ascending: false }).limit(POSTS + 1));
+    return { posts: posts.slice(0, POSTS), more: posts.length > POSTS };
+  },
+  /** Returns the saved post. The database fills in its author. */
+  async post(challengeId, body) {
+    const { data, error } = await client.from("discussion_posts").insert({ challenge_id: challengeId, body }).select(POST).single();
+    if (error) throw new Error("Your post wasn't sent. Try again in a moment.");
+    return data;
+  },
+  async remove(id) {
+    const { error } = await client.from("discussion_posts").delete().eq("id", id);
+    if (error) throw new Error("The post wasn't deleted. Try again in a moment.");
+  },
+};
+
 export async function loadData() {
   // Finishes signing in when GitHub has just sent the user back, then clears the one-time code or error from the address.
   const { error } = await client.auth.initialize();
@@ -58,7 +82,7 @@ export async function loadData() {
     history.replaceState(null, "", location.pathname);
   }
   const { data: { session } } = await client.auth.getSession();
-  account.user = session && { name: session.user.user_metadata.user_name ?? "GitHub user" };
+  account.user = session && { id: session.user.id, name: session.user.user_metadata.user_name ?? "GitHub user" };
 
   const [challenges, attempts] = await Promise.all([
     rows(client.from("challenges").select("id,title,difficulty,version,language,testCount:test_count,task").order("difficulty").order("id")),
